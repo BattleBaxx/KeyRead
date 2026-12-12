@@ -126,19 +126,29 @@ class PiperTtsService {
     final generation = ++_generation;
     _setPlayback(activeId: ipa, isSpeaking: true);
 
-    // Re-arming the PCM stream clears the queue and drops any in-flight audio,
-    // so rapid keycap taps stay responsive.
-    await FlutterPcmSound.setup(
-      sampleRate: config.sampleRate,
-      channelCount: channelCount,
-    );
+    Float32List samples;
+    try {
+      // Re-arming the PCM stream clears the queue and drops any in-flight
+      // audio, so rapid keycap taps stay responsive.
+      await FlutterPcmSound.setup(
+        sampleRate: config.sampleRate,
+        channelCount: channelCount,
+      );
 
-    final ids = tokenizeIpa(ipa);
-    final samples = _synthesize(ids, slow: slow);
-    final pcm = float32ToPcm16(samples);
-    final bytes = pcm16ToLittleEndianBytes(pcm);
+      final ids = tokenizeIpa(ipa);
+      samples = _synthesize(ids, slow: slow);
+      final pcm = float32ToPcm16(samples);
+      final bytes = pcm16ToLittleEndianBytes(pcm);
 
-    await FlutterPcmSound.feed(PcmArrayInt16(bytes: ByteData.sublistView(bytes)));
+      await FlutterPcmSound.feed(PcmArrayInt16(bytes: ByteData.sublistView(bytes)));
+    } catch (error) {
+      // Never leave the UI highlighting a failed utterance; reset the state
+      // (guarded so a newer utterance is not clobbered) and surface the error.
+      if (_generation == generation) {
+        _setPlayback(activeId: null, isSpeaking: false);
+      }
+      rethrow;
+    }
 
     // The clip is a fixed length, so schedule clearing the speaking flag once
     // it has finished playing (guarded so a newer utterance is not cleared).
