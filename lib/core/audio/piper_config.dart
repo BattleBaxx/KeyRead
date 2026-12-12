@@ -1,0 +1,104 @@
+import 'dart:typed_data';
+
+/// Parsed configuration for a bundled Piper voice model (`.onnx.json`).
+///
+/// This is a pure-Dart value object so that tokenization and audio conversion
+/// can be unit-tested without loading the ONNX runtime.
+class PiperModelConfig {
+  const PiperModelConfig({
+    required this.sampleRate,
+    required this.noiseScale,
+    required this.lengthScale,
+    required this.noiseW,
+    required this.phonemeIdMap,
+  });
+
+  /// Parses a Piper `.onnx.json` document.
+  factory PiperModelConfig.fromJson(Map<String, dynamic> json) {
+    final audio = json['audio'] as Map<String, dynamic>;
+    final inference = json['inference'] as Map<String, dynamic>;
+    final rawPhonemeMap = json['phoneme_id_map'] as Map<String, dynamic>;
+
+    final phonemeIdMap = <String, List<int>>{
+      for (final entry in rawPhonemeMap.entries)
+        entry.key: (entry.value as List<dynamic>).cast<int>(),
+    };
+
+    return PiperModelConfig(
+      sampleRate: (audio['sample_rate'] as num).toInt(),
+      noiseScale: (inference['noise_scale'] as num).toDouble(),
+      lengthScale: (inference['length_scale'] as num).toDouble(),
+      noiseW: (inference['noise_w'] as num).toDouble(),
+      phonemeIdMap: phonemeIdMap,
+    );
+  }
+
+  /// Audio sample rate in Hz (typically `22050`).
+  final int sampleRate;
+
+  /// Inference `noise_scale` (typically `0.667`).
+  final double noiseScale;
+
+  /// Inference `length_scale` (typically `1.0`).
+  final double lengthScale;
+
+  /// Inference `noise_w` (typically `0.8`).
+  final double noiseW;
+
+  /// Maps a phoneme string to its model token ids.
+  final Map<String, List<int>> phonemeIdMap;
+
+  /// ID of the BOS symbol (`^`).
+  int get bosId => phonemeIdMap['^']!.first;
+
+  /// ID of the PAD symbol (`_`).
+  int get padId => phonemeIdMap['_']!.first;
+
+  /// ID of the EOS symbol (`$`).
+  int get eosId => phonemeIdMap[r'$']!.first;
+
+  /// Tokenizes [ipa] into the flat `Int64List` sequence consumed by Piper:
+  ///
+  /// `[BOS, PAD, id_1, PAD, id_2, ..., PAD, EOS]`
+  ///
+  /// Iterates over Unicode code points. Phonemes absent from [phonemeIdMap]
+  /// are skipped and reported through [onMissing].
+  Int64List tokenizeIpa(String ipa, {void Function(String phoneme)? onMissing}) {
+    final ids = <int>[bosId];
+    for (final rune in ipa.runes) {
+      final phoneme = String.fromCharCode(rune);
+      final mapped = phonemeIdMap[phoneme];
+      if (mapped == null) {
+        onMissing?.call(phoneme);
+        continue;
+      }
+      ids.add(padId);
+      ids.addAll(mapped);
+    }
+    ids.add(padId);
+    ids.add(eosId);
+    return Int64List.fromList(ids);
+  }
+}
+
+/// Converts float32 audio samples in `[-1.0, 1.0]` to signed 16-bit PCM.
+///
+/// Values outside the range are clamped before scaling by `32767`.
+Int16List float32ToPcm16(Float32List samples) {
+  final pcm = Int16List(samples.length);
+  for (var i = 0; i < samples.length; i++) {
+    final clamped = samples[i].clamp(-1.0, 1.0).toDouble();
+    pcm[i] = (clamped * 32767.0).round();
+  }
+  return pcm;
+}
+
+/// Encodes signed 16-bit PCM samples as little-endian bytes.
+Uint8List pcm16ToLittleEndianBytes(Int16List pcm) {
+  final bytes = Uint8List(pcm.length * 2);
+  final data = ByteData.sublistView(bytes);
+  for (var i = 0; i < pcm.length; i++) {
+    data.setInt16(i * 2, pcm[i], Endian.little);
+  }
+  return bytes;
+}
