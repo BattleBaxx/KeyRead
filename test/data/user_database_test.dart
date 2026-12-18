@@ -96,4 +96,28 @@ void main() {
       expect(history, hasLength(2));
     });
   });
+
+  group('clear', () {
+    test('clearHistory deletes all history rows', () async {
+      await db.insert(UserDatabase.historyTable,
+          {'word': 'apple', 'last_viewed_at': 1000});
+      await db.insert(UserDatabase.historyTable,
+          {'word': 'banana', 'last_viewed_at': 2000});
+
+      expect(await userDb.getRecentHistory(), hasLength(2));
+      await userDb.clearHistory();
+      expect(await userDb.getRecentHistory(), isEmpty);
+    });
+
+    test('clearBookmarks deletes all bookmark rows', () async {
+      await db.insert(UserDatabase.bookmarksTable,
+          {'word': 'apple', 'created_at': 1000});
+      await db.insert(UserDatabase.bookmarksTable,
+          {'word': 'banana', 'created_at': 2000});
+
+      expect(await userDb.getBookmarks(), hasLength(2));
+      await userDb.clearBookmarks();
+      expect(await userDb.getBookmarks(), isEmpty);
+    });
+  });
 }
