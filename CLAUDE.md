@@ -2,6 +2,8 @@
 
 A Flutter phonics dictionary Android app that helps users learn word pronunciation through chunked breakdowns, IPA transcriptions, and text-to-speech.
 
+> **Progress log:** Read [docs/PROGRESS.md](docs/PROGRESS.md) at the start of a session for current status, merged PRs, product decisions, and remaining backlog — and update it whenever a PR is merged or decisions/test counts change.
+
 ## Tech Stack
 
 - **Framework:** Flutter (Dart), Android-only target
