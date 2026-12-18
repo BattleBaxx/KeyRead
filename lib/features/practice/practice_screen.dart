@@ -23,6 +23,7 @@ class PracticeScreen extends ConsumerStatefulWidget {
 class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   PracticeSession? _session;
   bool _loading = true;
+  bool _loadError = false;
 
   @override
   void initState() {
@@ -45,6 +46,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       if (mounted) {
         setState(() {
           _session = null;
+          _loadError = true;
           _loading = false;
         });
       }
@@ -96,7 +98,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
 
     final session = _session;
     if (session == null) {
-      return _buildError();
+      return _buildError(isError: _loadError);
     }
 
     if (session.isComplete) {
@@ -200,18 +202,29 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     );
   }
 
-  Widget _buildError() {
+  Widget _buildError({bool isError = false}) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'No words available',
+          isError ? 'Could not load practice words' : 'No words available',
           style: AppTypography.titleMd,
           textAlign: TextAlign.center,
         ),
+        if (isError) ...[
+          const SizedBox(height: AppSpacing.gutterSm),
+          Text(
+            'Please try again later.',
+            style: AppTypography.bodyMd.copyWith(
+              color: AppColors.lightOnSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
         const SizedBox(height: AppSpacing.gutterLg),
         KeycapButton(
+          key: const Key('practice_error_done'),
           variant: KeycapVariant.cobalt,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.gutterLg,
