@@ -148,6 +148,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ph');
       await tester.pumpAndSettle();
 
@@ -169,8 +170,8 @@ void main() {
         find.byKey(const ValueKey('suggestion_phone')),
         findsOneWidget,
       );
-      // Divider between sections
-      expect(find.byType(Divider), findsOneWidget);
+      // Section divider between history and dict
+      expect(find.byKey(const Key('history_dict_divider')), findsOneWidget);
     });
 
     testWidgets('typing prefix with no history match shows only dict results',
@@ -182,13 +183,14 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ze');
       await tester.pumpAndSettle();
 
       // No clock icons
       expect(find.byIcon(Icons.access_time), findsNothing);
-      // No divider
-      expect(find.byType(Divider), findsNothing);
+      // No section divider
+      expect(find.byKey(const Key('history_dict_divider')), findsNothing);
       // Dict results shown
       expect(find.byKey(const ValueKey('suggestion_zebra')), findsOneWidget);
       expect(find.byKey(const ValueKey('suggestion_zero')), findsOneWidget);
@@ -202,6 +204,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ph');
       await tester.pumpAndSettle();
 
@@ -271,8 +274,8 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap outside — the bar's TapRegion onTapOutside unfocuses
-      await tester.tapAt(const Offset(10, 10));
+      // Tap below the search bar (which is 56px tall) — fires onTapOutside
+      await tester.tapAt(const Offset(400, 400));
       await tester.pumpAndSettle();
 
       expect(

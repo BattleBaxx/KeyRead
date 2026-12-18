@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../data/database/user_database.dart';
 import '../../../data/repositories/words_repository.dart';
 
 /// Instant search bar with prefix autocomplete (`WordsRepository.searchPrefix`).
@@ -37,7 +38,9 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
   final GlobalKey _fieldKey = GlobalKey();
   final Object _tapRegionGroup = Object();
 
-  List<String> _suggestions = const [];
+  List<String> _historyMatches = const [];
+  List<String> _dictSuggestions = const [];
+  List<String> _fullHistory = const [];
   bool _hasFocus = false;
   int _queryGeneration = 0;
 
@@ -60,42 +63,79 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
   void _handleFocusChange() {
     if (!mounted) return;
     setState(() => _hasFocus = _focusNode.hasFocus);
-    if (_focusNode.hasFocus && _suggestions.isNotEmpty) {
-      _dropdownController.show();
+    if (_focusNode.hasFocus) {
+      _loadHistoryIfEmpty();
+    } else {
+      _clearSuggestions();
     }
   }
 
-  void _setSuggestions(List<String> suggestions) {
-    setState(() => _suggestions = suggestions);
-    if (suggestions.isEmpty) {
+  void _setLists(List<String> history, List<String> dict) {
+    setState(() {
+      _historyMatches = history;
+      _dictSuggestions = dict;
+    });
+    if (history.isEmpty && dict.isEmpty) {
       _dropdownController.hide();
     } else {
       _dropdownController.show();
     }
   }
 
+  void _clearSuggestions() {
+    _fullHistory = const [];
+    _setLists(const [], const []);
+  }
+
+  Future<void> _loadHistoryIfEmpty() async {
+    if (_controller.text.isNotEmpty) return;
+    final db = await ref.read(userDatabaseProvider.future);
+    final history = await db.getRecentHistory(limit: 20);
+    if (!mounted) return;
+    _fullHistory = history;
+    // Re-check: user may have started typing while history was loading.
+    if (_controller.text.isEmpty) {
+      _setLists(history.take(5).toList(), const []);
+    }
+  }
+
   Future<void> _handleTextChanged() async {
     final query = _controller.text.trim();
     final gen = ++_queryGeneration;
+
     if (query.isEmpty) {
-      if (mounted) _setSuggestions(const []);
+      if (mounted) _setLists(_fullHistory.take(5).toList(), const []);
       return;
     }
 
-    final repoAsync = ref.read(wordsRepositoryProvider);
-    final repo = repoAsync.value;
-    if (repo == null) return;
+    final lower = query.toLowerCase();
+    final historyMatches = _fullHistory
+        .where((w) => w.startsWith(lower))
+        .take(2)
+        .toList();
 
-    final results = await repo.searchPrefix(query, limit: 6);
+    final repo = await ref.read(wordsRepositoryProvider.future);
     if (!mounted || gen != _queryGeneration) return;
-    _setSuggestions(results);
+
+    final dictLimit = historyMatches.isEmpty ? 6 : 5;
+    final fetchLimit = dictLimit + historyMatches.length;
+    final dictResults = await repo.searchPrefix(query, limit: fetchLimit);
+    if (!mounted || gen != _queryGeneration) return;
+
+    final historySet = historyMatches.toSet();
+    final dedupedDict = dictResults
+        .where((w) => !historySet.contains(w))
+        .take(dictLimit)
+        .toList();
+
+    _setLists(historyMatches, dedupedDict);
   }
 
   void _submit(String value) {
     final trimmed = value.trim().toLowerCase();
     if (trimmed.isEmpty) return;
     _focusNode.unfocus();
-    _setSuggestions(const []);
+    _clearSuggestions();
     widget.onWordSelected(trimmed);
   }
 
@@ -157,45 +197,109 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                 type: MaterialType.transparency,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd - 2),
-                  child: ListView.separated(
-                    padding: EdgeInsets.zero,
-                    shrinkWrap: true,
-                    itemCount: _suggestions.length,
-                    separatorBuilder: (_, _) => const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.lightSurfaceContainer,
-                    ),
-                    itemBuilder: (context, i) {
-                      final suggestion = _suggestions[i];
-                      return InkWell(
-                        key: ValueKey('suggestion_$suggestion'),
-                        onTap: () => _submit(suggestion),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.gutterLg,
-                            vertical: AppSpacing.gutterMd,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  suggestion,
-                                  style: AppTypography.titleMd,
-                                  overflow: TextOverflow.ellipsis,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_historyMatches.isNotEmpty)
+                          ListView.separated(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _historyMatches.length,
+                            separatorBuilder: (_, _) => const Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: AppColors.lightSurfaceContainer,
+                            ),
+                            itemBuilder: (context, i) {
+                              final word = _historyMatches[i];
+                              return InkWell(
+                                key: ValueKey('history_suggestion_$word'),
+                                onTap: () => _submit(word),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.gutterLg,
+                                    vertical: AppSpacing.gutterMd,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.access_time,
+                                        size: 18,
+                                        color: AppColors.cobaltElectric,
+                                      ),
+                                      const SizedBox(width: AppSpacing.gutterSm),
+                                      Expanded(
+                                        child: Text(
+                                          word,
+                                          style: AppTypography.titleMd,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.gutterSm),
+                                      const Icon(
+                                        Icons.north_west,
+                                        size: 18,
+                                        color: AppColors.cobaltElectric,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: AppSpacing.gutterSm),
-                              const Icon(
-                                Icons.north_west,
-                                size: 18,
-                                color: AppColors.cobaltElectric,
-                              ),
-                            ],
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    },
+                        if (_historyMatches.isNotEmpty && _dictSuggestions.isNotEmpty)
+                          const Divider(
+                            key: Key('history_dict_divider'),
+                            height: 2,
+                            thickness: 2,
+                            color: AppColors.lightSurfaceContainer,
+                          ),
+                        if (_dictSuggestions.isNotEmpty)
+                          ListView.separated(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: _dictSuggestions.length,
+                            separatorBuilder: (_, _) => const Divider(
+                              height: 1,
+                              thickness: 1,
+                              color: AppColors.lightSurfaceContainer,
+                            ),
+                            itemBuilder: (context, i) {
+                              final suggestion = _dictSuggestions[i];
+                              return InkWell(
+                                key: ValueKey('suggestion_$suggestion'),
+                                onTap: () => _submit(suggestion),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.gutterLg,
+                                    vertical: AppSpacing.gutterMd,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          suggestion,
+                                          style: AppTypography.titleMd,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.gutterSm),
+                                      const Icon(
+                                        Icons.north_west,
+                                        size: 18,
+                                        color: AppColors.cobaltElectric,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -271,7 +375,6 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                       GestureDetector(
                         onTap: () {
                           _controller.clear();
-                          _setSuggestions(const []);
                         },
                         child: const Icon(
                           Icons.close,
