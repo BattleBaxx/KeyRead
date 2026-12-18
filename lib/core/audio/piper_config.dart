@@ -93,6 +93,45 @@ Int16List float32ToPcm16(Float32List samples) {
   return pcm;
 }
 
+/// Converts a duration in milliseconds to a whole number of samples.
+int _msToSamples(int milliseconds, int sampleRate) {
+  if (milliseconds <= 0) return 0;
+  return (sampleRate * milliseconds / 1000).round();
+}
+
+/// Returns [pcm] with silent (zero) samples prepended and appended.
+///
+/// Piper clips start and stop abruptly. A short run of silence at both ends
+/// stops the first phoneme from being clipped by audio-buffer scheduling and
+/// gives the ear a clean onset/offset (see [leadingSilenceMs] /
+/// [trailingSilenceMs] on `PiperTtsService` for the tuned defaults).
+///
+/// [pcm] is never mutated; a new buffer of
+/// `leading + pcm.length + trailing` samples is returned.
+Int16List padPcm16WithSilence(
+  Int16List pcm, {
+  required int sampleRate,
+  required int leadingSilenceMs,
+  required int trailingSilenceMs,
+}) {
+  final leadingSamples = _msToSamples(leadingSilenceMs, sampleRate);
+  final trailingSamples = _msToSamples(trailingSilenceMs, sampleRate);
+  final padded = Int16List(leadingSamples + pcm.length + trailingSamples);
+  // Int16List is zero-filled, so the padding regions are already silence.
+  padded.setRange(leadingSamples, leadingSamples + pcm.length, pcm);
+  return padded;
+}
+
+/// Playback length of [samples] PCM16 samples at [sampleRate].
+Duration pcm16DurationOfSampleCount(int samples, int sampleRate) {
+  if (sampleRate <= 0 || samples <= 0) return Duration.zero;
+  return Duration(microseconds: (samples * 1000000 / sampleRate).round());
+}
+
+/// Playback length of the PCM16 buffer [pcm] at [sampleRate].
+Duration pcm16Duration(Int16List pcm, int sampleRate) =>
+    pcm16DurationOfSampleCount(pcm.length, sampleRate);
+
 /// Encodes signed 16-bit PCM samples as little-endian bytes.
 Uint8List pcm16ToLittleEndianBytes(Int16List pcm) {
   final bytes = Uint8List(pcm.length * 2);

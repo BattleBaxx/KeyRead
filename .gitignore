@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Gradle / Kotlin build artifacts
+**/.gradle/
+**/.kotlin/
+**/build/
+
+# Internal planning material — agent prompts, specs and design exports
+AGENTS.md
+docs/

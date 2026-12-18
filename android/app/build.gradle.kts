@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.battlebaxx.keyread"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -34,6 +34,15 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
+    packaging {
+        // Both the onnxruntime plugin (ORT 1.15.1, for Piper TTS) and
+        // sherpa_onnx_android_arm64 (ORT 1.28.2, for offline ASR) bundle
+        // libonnxruntime.so; only one copy can ship in the APK.
+        jniLibs {
+            pickFirsts.add("**/libonnxruntime.so")
         }
     }
 }

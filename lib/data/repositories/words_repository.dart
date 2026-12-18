@@ -1,5 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../database/words_database.dart';
 import '../models/phonics_chunk.dart';
 import '../models/word_entry.dart';
 
@@ -44,6 +46,38 @@ class WordsRepository {
     return entries;
   }
 
+  /// Returns every entry whose `full_ipa` matches [fullIpa], each with its
+  /// chunks ordered by `chunk_order` ascending.
+  ///
+  /// Used to surface homophones (e.g. "night" and "knight") during voice
+  /// search.
+  Future<List<WordEntry>> getHomophonesByIpa(String fullIpa) async {
+    final entryRows = await _database.query(
+      entriesTable,
+      where: 'full_ipa = ?',
+      whereArgs: [fullIpa],
+      orderBy: 'id ASC',
+    );
+
+    final entries = <WordEntry>[];
+    for (final row in entryRows) {
+      final entryId = row['id'] as int;
+      final chunkRows = await _database.query(
+        chunksTable,
+        where: 'entry_id = ?',
+        whereArgs: [entryId],
+        orderBy: 'chunk_order ASC',
+      );
+      entries.add(
+        WordEntry.fromMap(
+          row,
+          chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
+        ),
+      );
+    }
+    return entries;
+  }
+
   /// Distinct words starting with [prefix] (case-insensitive) for
   /// autocomplete, ordered by length then alphabetically.
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async {
@@ -57,5 +91,23 @@ class WordsRepository {
       limit: limit,
     );
     return rows.map((row) => row['word'] as String).toList();
+  }
+}
+
+/// Opens the read-only words database and keeps the [WordsRepository] alive
+/// for the app's lifetime.
+final wordsRepositoryProvider =
+    AsyncNotifierProvider<WordsRepositoryNotifier, WordsRepository>(
+  WordsRepositoryNotifier.new,
+);
+
+/// Riverpod notifier that owns the singleton [WordsRepository].
+class WordsRepositoryNotifier extends AsyncNotifier<WordsRepository> {
+  @override
+  Future<WordsRepository> build() async {
+    final wordsDatabase = WordsDatabase();
+    final database = await wordsDatabase.open();
+    ref.onDispose(wordsDatabase.close);
+    return WordsRepository(database);
   }
 }

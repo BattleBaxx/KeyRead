@@ -1,0 +1,384 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../voice_search/voice_search_overlay.dart';
+import '../word_breakdown/widgets/instant_search_bar.dart';
+import '../word_breakdown/word_breakdown_screen.dart';
+import 'bookmarks_provider.dart';
+
+/// Home & Bookmarks screen matching `docs/design/home_lookup/code.html`.
+///
+/// Features:
+/// - Minimal Top Header with 3D `K` cobalt keycap badge + `KeyRead` title.
+/// - Prominent Instant Search Bar with prefix autocomplete + chunky 3D cobalt
+///   microphone button opening [VoiceSearchOverlay].
+/// - Tappable Word List with `Recent | Saved` segmented pill toggle showing
+///   saved bookmarks and recent lookup history from `UserDatabase`.
+class BookmarksScreen extends ConsumerStatefulWidget {
+  const BookmarksScreen({
+    super.key,
+    this.initialFilter = WordListFilter.recent,
+    this.onWordSelected,
+  });
+
+  final WordListFilter initialFilter;
+  final ValueChanged<String>? onWordSelected;
+
+  @override
+  ConsumerState<BookmarksScreen> createState() => _BookmarksScreenState();
+}
+
+class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
+  late WordListFilter _filter;
+
+  @override
+  void initState() {
+    super.initState();
+    _filter = widget.initialFilter;
+  }
+
+  void _openWord(String word) {
+    final normalized = word.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+
+    final callback = widget.onWordSelected;
+    if (callback != null) {
+      callback(normalized);
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WordBreakdownScreen(word: normalized),
+      ),
+    );
+  }
+
+  Future<void> _openVoiceSearch() async {
+    final result = await showVoiceSearchOverlay(context);
+    if (!mounted || result == null || result.trim().isEmpty) return;
+    _openWord(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summariesAsync = ref.watch(wordSummariesProvider(_filter));
+
+    return Scaffold(
+      backgroundColor: AppColors.lightSurface,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 448),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.pageMargin,
+                vertical: AppSpacing.gutterXl,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Minimal Top Header
+                  _buildHeader(),
+                  const SizedBox(height: AppSpacing.section),
+
+                  // Prominent Search Bar + Chunky 3D Microphone Button
+                  InstantSearchBar(
+                    onWordSelected: _openWord,
+                    onMicTap: _openVoiceSearch,
+                  ),
+                  const SizedBox(height: AppSpacing.section),
+
+                  // Tappable Word List Header with Recent | Saved Toggle
+                  _buildListHeader(),
+                  const SizedBox(height: AppSpacing.gutterMd),
+
+                  // Word List Cards
+                  Expanded(
+                    child: summariesAsync.when(
+                      loading: () => const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.cobaltElectric,
+                        ),
+                      ),
+                      error: (err, _) => Center(
+                        child: Text(
+                          'Could not load words.',
+                          style: AppTypography.bodyMd,
+                        ),
+                      ),
+                      data: (summaries) {
+                        if (summaries.isEmpty) {
+                          return _buildEmptyState();
+                        }
+                        return ListView.separated(
+                          key: const Key('word_list_cards'),
+                          itemCount: summaries.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.gutterSm),
+                          itemBuilder: (context, index) {
+                            final item = summaries[index];
+                            return _WordSummaryCard(
+                              summary: item,
+                              onTap: () => _openWord(item.word),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.gutterXs),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: KeycapStyle.cobalt(
+              borderRadius: AppSpacing.radiusSm,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              'K',
+              style: AppTypography.titleMd.copyWith(
+                color: AppColors.lightOnPrimary,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.gutterSm),
+          Text(
+            'KeyRead',
+            style: AppTypography.headlineSm,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildListHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterXs),
+          child: Text(
+            'WORDS',
+            style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.gutterXs),
+          decoration: BoxDecoration(
+            color: AppColors.lightSurfaceContainer,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+            border: Border.all(
+              color: AppColors.lightOutlineVariant,
+              width: 2,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildFilterTab(
+                key: const Key('tab_recent'),
+                label: 'Recent',
+                selected: _filter == WordListFilter.recent,
+                onTap: () => setState(() => _filter = WordListFilter.recent),
+              ),
+              const SizedBox(width: AppSpacing.gutterXs),
+              _buildFilterTab(
+                key: const Key('tab_saved'),
+                label: 'Saved',
+                selected: _filter == WordListFilter.saved,
+                onTap: () => setState(() => _filter = WordListFilter.saved),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterTab({
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppSpacing.keycapPressDuration,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutterMd,
+          vertical: AppSpacing.gutterXs,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.cobaltElectric : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelSm.copyWith(
+            color: selected
+                ? AppColors.lightOnPrimary
+                : AppColors.lightOnSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    final isSavedTab = _filter == WordListFilter.saved;
+    return Center(
+      key: const Key('bookmarks_empty_state'),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.gutterXl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isSavedTab ? Icons.bookmark_border : Icons.history,
+              size: 36,
+              color: AppColors.lightOnSurfaceVariant,
+            ),
+            const SizedBox(height: AppSpacing.gutterSm),
+            Text(
+              isSavedTab ? 'No saved words yet' : 'No recent words yet',
+              style: AppTypography.titleMd,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.gutterXs),
+            Text(
+              isSavedTab
+                  ? 'Tap the bookmark icon on any word to save it here for quick practice.'
+                  : 'Look up a word above to see it here.',
+              style: AppTypography.bodyMd.copyWith(
+                color: AppColors.lightOnSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WordSummaryCard extends StatelessWidget {
+  const _WordSummaryCard({
+    required this.summary,
+    required this.onTap,
+  });
+
+  final WordListSummary summary;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.lightSurfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        side: const BorderSide(
+          color: AppColors.lightSurfaceContainer,
+          width: 2,
+        ),
+      ),
+      child: InkWell(
+        key: ValueKey('word_card_${summary.word}'),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterLg,
+            vertical: AppSpacing.gutterMd,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      summary.word,
+                      style: AppTypography.titleLg,
+                    ),
+                    const SizedBox(height: AppSpacing.gutterXs),
+                    Text(
+                      summary.chunksPreview,
+                      style: AppTypography.labelSm,
+                    ),
+                  ],
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (summary.pronunciationCount > 1)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.gutterMd,
+                        vertical: AppSpacing.gutterXs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.lightPrimaryContainer,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusFull),
+                      ),
+                      child: Text(
+                        '${summary.pronunciationCount} sounds',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.lightOnPrimaryContainer,
+                        ),
+                      ),
+                    )
+                  else if (summary.hasTrickyChunk)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.gutterMd,
+                        vertical: AppSpacing.gutterXs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.coralTint,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusFull),
+                      ),
+                      child: Text(
+                        'Tricky',
+                        style: AppTypography.labelSm.copyWith(
+                          color: AppColors.lightOnSecondaryContainer,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: AppSpacing.gutterSm),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.cobaltElectric,
+                    size: 22,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

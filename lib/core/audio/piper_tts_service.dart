@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -9,6 +12,7 @@ import 'package:onnxruntime/onnxruntime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'pcm_cache.dart';
 import 'piper_config.dart';
 
 /// Immutable playback state exposed for UI highlight synchronization.
@@ -32,16 +36,132 @@ class PiperPlaybackState {
   int get hashCode => Object.hash(activeId, isSpeaking);
 }
 
+/// Runs one Piper inference session inside a background worker isolate.
+///
+/// ONNX inference is synchronous native work. Running it on the main isolate
+/// (which also drives UI/input) froze the interface for seconds per utterance
+/// and triggered Android ANRs ("app is not responding"). The worker isolate
+/// owns its own [OrtSession] (native handles cannot cross isolates) and
+/// returns synthesized float32 samples to the main isolate, which keeps sole
+/// ownership of PCM playback (`FlutterPcmSound` platform channel).
+void _piperWorkerMain(List<Object?> args) {
+  final SendPort mainPort = args[0] as SendPort;
+  final String modelPath = args[1] as String;
+  final Map<String, dynamic> configJson =
+      (args[2] as Map).cast<String, dynamic>();
+
+  late final PiperModelConfig config;
+  late final OrtSession session;
+  late final OrtSessionOptions sessionOptions;
+  try {
+    config = PiperModelConfig.fromJson(configJson);
+    OrtEnv.instance.init();
+    sessionOptions = OrtSessionOptions()
+      ..setIntraOpNumThreads(1)
+      ..setInterOpNumThreads(1)
+      ..setSessionGraphOptimizationLevel(GraphOptimizationLevel.ortEnableAll);
+    session = OrtSession.fromFile(File(modelPath), sessionOptions);
+  } catch (error) {
+    mainPort.send(<Object?>['error', '$error']);
+    return;
+  }
+
+  final ReceivePort commands = ReceivePort();
+  mainPort.send(<Object?>['ready', commands.sendPort]);
+
+  commands.listen((dynamic message) {
+    if (message is! List || message.isEmpty) return;
+    if (message.first == 'shutdown') {
+      session.release();
+      sessionOptions.release();
+      OrtEnv.instance.release();
+      commands.close();
+      Isolate.exit();
+    }
+    // Request shape: [requestId, ipa, slow]
+    final int requestId = message[0] as int;
+    final String ipa = message[1] as String;
+    final bool slow = message[2] as bool;
+    try {
+      final ids = config.tokenizeIpa(ipa);
+      final samples = _synthesizeWithSession(
+        session,
+        config,
+        ids,
+        slow: slow,
+      );
+      mainPort.send(<Object?>[requestId, samples, null]);
+    } catch (error) {
+      mainPort.send(<Object?>[requestId, null, '$error']);
+    }
+  });
+}
+
+/// Runs the Piper model for [ids] and returns the raw float32 audio samples.
+Float32List _synthesizeWithSession(
+  OrtSession session,
+  PiperModelConfig config,
+  Int64List ids, {
+  required bool slow,
+}) {
+  final effectiveLengthScale =
+      slow ? config.lengthScale * 1.35 : config.lengthScale;
+
+  final input =
+      OrtValueTensor.createTensorWithDataList(ids, [1, ids.length]);
+  final inputLengths = OrtValueTensor.createTensorWithDataList(
+    Int64List.fromList([ids.length]),
+    [1],
+  );
+  final scales = OrtValueTensor.createTensorWithDataList(
+    Float32List.fromList(
+      [config.noiseScale, effectiveLengthScale, config.noiseW],
+    ),
+    [3],
+  );
+  final runOptions = OrtRunOptions();
+
+  List<OrtValue?>? outputs;
+  try {
+    outputs = session.run(runOptions, {
+      'input': input,
+      'input_lengths': inputLengths,
+      'scales': scales,
+    });
+
+    final output = outputs.firstOrNull;
+    // Output tensor shape is [1, 1, N]; depending on the bundled
+    // libonnxruntime version the Dart value arrives nested 2-4 levels
+    // deep (List<List<List<List<double>>>> with ORT 1.28). Unwrap any
+    // nesting depth down to the flat sample list.
+    Object? value = output?.value;
+    while (value is List && value.isNotEmpty && value.first is List) {
+      value = value.first;
+    }
+    if (value is List) {
+      return Float32List.fromList(
+        value.map((sample) => (sample as num).toDouble()).toList(),
+      );
+    }
+    throw StateError('Unexpected Piper output type: ${output?.value.runtimeType}');
+  } finally {
+    input.release();
+    inputLengths.release();
+    scales.release();
+    runOptions.release();
+    outputs?.forEach((output) => output?.release());
+  }
+}
+
 /// Offline text-to-speech engine backed by the bundled Piper ONNX model.
 ///
 /// Synthesizes speech directly from IPA strings stored in `words.db` and plays
 /// the resulting PCM16 audio without any network access.
+///
+/// Synthesis runs in a dedicated background isolate (see [_piperWorkerMain])
+/// so the UI isolate never blocks on ONNX inference.
 class PiperTtsService {
-  PiperTtsService._({
-    required this.config,
-    required this._session,
-    required this._sessionOptions,
-  });
+  PiperTtsService._({required this.config});
 
   /// Bundled voice model asset names (verified against `assets/tts/`).
   static const String modelFileName = 'en_US-lessac-medium.onnx';
@@ -49,13 +169,27 @@ class PiperTtsService {
   static const String assetPrefix = 'assets/tts';
   static const int channelCount = 1;
 
+  /// Silence (ms) prepended to every synthesized clip so the waveform onset is
+  /// never clipped by audio-buffer scheduling.
+  /// At 22,050 Hz this is 6,615 zero samples.
+  static const int leadingSilenceMs = 300;
+
+  /// Silence (ms) appended to every synthesized clip so the final phoneme
+  /// decays cleanly instead of being cut off.
+  /// At 22,050 Hz this is 6,615 zero samples.
+  static const int trailingSilenceMs = 300;
+
+  /// How many finalized PCM clips are kept for instant repeat taps.
+  static const int pcmCacheCapacity = 32;
+
   /// Extra delay (ms) added after the computed clip duration before clearing
   /// [isSpeaking], to account for audio-buffer scheduling latency.
   static const int _playbackTailMs = 50;
 
+  /// How long to wait for the worker isolate to load the ONNX session.
+  static const Duration _workerStartTimeout = Duration(seconds: 60);
+
   final PiperModelConfig config;
-  final OrtSession _session;
-  final OrtSessionOptions _sessionOptions;
 
   /// Reactive playback state (see [isSpeaking] and [activeId]).
   final ValueNotifier<PiperPlaybackState> playbackState =
@@ -68,9 +202,24 @@ class PiperTtsService {
   bool get isSpeaking => playbackState.value.isSpeaking;
 
   int _generation = 0;
+  bool _disposed = false;
+
+  Isolate? _workerIsolate;
+  SendPort? _workerPort;
+  ReceivePort? _replyPort;
+  StreamSubscription<dynamic>? _replySubscription;
+  Completer<SendPort>? _readyCompleter;
+  final Map<int, Completer<Float32List>> _pendingSyntheses =
+      <int, Completer<Float32List>>{};
+  int _nextRequestId = 0;
+
+  /// Final padded PCM16 clips keyed by `'$ipa|$slow'`, so re-tapping a keycap
+  /// replays instantly instead of re-running inference.
+  final PcmBufferCache _pcmCache =
+      PcmBufferCache(capacity: pcmCacheCapacity);
 
   /// Copies the bundled voice assets to the app support directory, parses the
-  /// model config, and initializes a single ONNX session.
+  /// model config, and spawns the background synthesis isolate.
   static Future<PiperTtsService> create() async {
     final supportDir = await getApplicationSupportDirectory();
     final modelPath = p.join(supportDir.path, modelFileName);
@@ -83,23 +232,14 @@ class PiperTtsService {
         jsonDecode(await File(configPath).readAsString()) as Map<String, dynamic>;
     final config = PiperModelConfig.fromJson(configJson);
 
-    OrtEnv.instance.init();
-    final sessionOptions = OrtSessionOptions()
-      ..setIntraOpNumThreads(1)
-      ..setInterOpNumThreads(1)
-      ..setSessionGraphOptimizationLevel(GraphOptimizationLevel.ortEnableAll);
-    final session = OrtSession.fromFile(File(modelPath), sessionOptions);
-
     await FlutterPcmSound.setup(
       sampleRate: config.sampleRate,
       channelCount: channelCount,
     );
 
-    return PiperTtsService._(
-      config: config,
-      session: session,
-      sessionOptions: sessionOptions,
-    );
+    final service = PiperTtsService._(config: config);
+    await service._startWorker(modelPath, configJson);
+    return service;
   }
 
   static Future<void> _copyAssetIfMissing(String assetPath, String filePath) async {
@@ -114,6 +254,65 @@ class PiperTtsService {
     );
   }
 
+  Future<void> _startWorker(
+    String modelPath,
+    Map<String, dynamic> configJson,
+  ) async {
+    final replyPort = ReceivePort();
+    _replyPort = replyPort;
+    final readyCompleter = Completer<SendPort>();
+    _readyCompleter = readyCompleter;
+    _replySubscription = replyPort.listen(_onWorkerMessage);
+
+    _workerIsolate = await Isolate.spawn(
+      _piperWorkerMain,
+      <Object?>[replyPort.sendPort, modelPath, configJson],
+      debugName: 'piper-tts-worker',
+    );
+
+    _workerPort = await readyCompleter.future.timeout(
+      _workerStartTimeout,
+      onTimeout: () {
+        _workerIsolate?.kill(priority: Isolate.immediate);
+        throw TimeoutException(
+          'Piper synthesis isolate did not start',
+          _workerStartTimeout,
+        );
+      },
+    );
+  }
+
+  void _onWorkerMessage(dynamic message) {
+    if (message is! List || message.isEmpty) return;
+    final kind = message.first;
+    if (kind == 'ready') {
+      final completer = _readyCompleter;
+      _readyCompleter = null;
+      if (completer != null && !completer.isCompleted) {
+        completer.complete(message[1] as SendPort);
+      }
+      return;
+    }
+    if (kind == 'error') {
+      final completer = _readyCompleter;
+      _readyCompleter = null;
+      if (completer != null && !completer.isCompleted) {
+        completer.completeError(StateError('${message[1]}'));
+      }
+      return;
+    }
+    // Synthesis reply: [requestId, samplesOrNull, errorOrNull]
+    final int requestId = kind as int;
+    final completer = _pendingSyntheses.remove(requestId);
+    if (completer == null || completer.isCompleted) return;
+    final error = message[2];
+    if (error != null) {
+      completer.completeError(StateError('$error'));
+    } else {
+      completer.complete(message[1] as Float32List);
+    }
+  }
+
   /// Tokenizes [ipa] into Piper's input-id sequence, skipping unknown phonemes.
   Int64List tokenizeIpa(String ipa) {
     return config.tokenizeIpa(ipa, onMissing: (phoneme) {
@@ -121,12 +320,35 @@ class PiperTtsService {
     });
   }
 
+  /// Synthesizes [ipa] in the background worker isolate.
+  Future<Float32List> _synthesizeViaWorker(String ipa, {required bool slow}) {
+    if (_disposed) {
+      throw StateError('PiperTtsService has been disposed');
+    }
+    final port = _workerPort;
+    if (port == null) {
+      throw StateError('Piper synthesis worker is not running');
+    }
+    final requestId = _nextRequestId++;
+    final completer = Completer<Float32List>();
+    _pendingSyntheses[requestId] = completer;
+    port.send(<Object?>[requestId, ipa, slow]);
+    return completer.future;
+  }
+
   /// Synthesizes and plays [ipa], canceling any in-flight audio first.
-  Future<void> speakIpa(String ipa, {bool slow = false}) async {
+  ///
+  /// The finalized, silence-padded PCM16 clip is memoized, so repeat taps
+  /// (same [ipa] and [slow] flag) play immediately without ONNX inference.
+  ///
+  /// Returns the real playback length of the clip (padding included), or
+  /// `null` when a newer utterance superseded this one before it started.
+  Future<Duration?> speakIpa(String ipa, {bool slow = false}) async {
     final generation = ++_generation;
     _setPlayback(activeId: ipa, isSpeaking: true);
 
-    Float32List samples;
+    final cacheKey = PcmBufferCache.keyFor(ipa, slow: slow);
+    Int16List pcm;
     try {
       // Re-arming the PCM stream clears the queue and drops any in-flight
       // audio, so rapid keycap taps stay responsive.
@@ -135,13 +357,31 @@ class PiperTtsService {
         channelCount: channelCount,
       );
 
-      final ids = tokenizeIpa(ipa);
-      samples = _synthesize(ids, slow: slow);
-      final pcm = float32ToPcm16(samples);
+      if (_generation != generation) return null;
+      final cached = _pcmCache[cacheKey];
+      if (cached != null) {
+        pcm = cached;
+      } else {
+        // Inference runs in the worker isolate; awaiting its reply does not
+        // block the UI isolate.
+        final samples = await _synthesizeViaWorker(ipa, slow: slow);
+        if (_generation != generation) return null;
+
+        // Pad with configurable silence so onsets/offsets are never clipped.
+        pcm = padPcm16WithSilence(
+          float32ToPcm16(samples),
+          sampleRate: config.sampleRate,
+          leadingSilenceMs: leadingSilenceMs,
+          trailingSilenceMs: trailingSilenceMs,
+        );
+        _pcmCache.put(cacheKey, pcm);
+      }
+
       final bytes = pcm16ToLittleEndianBytes(pcm);
 
       await FlutterPcmSound.feed(PcmArrayInt16(bytes: ByteData.sublistView(bytes)));
     } catch (error) {
+      debugPrint('PiperTtsService.speakIpa failed for "$ipa": $error');
       // Never leave the UI highlighting a failed utterance; reset the state
       // (guarded so a newer utterance is not clobbered) and surface the error.
       if (_generation == generation) {
@@ -150,15 +390,16 @@ class PiperTtsService {
       rethrow;
     }
 
+    final clipDuration = pcm16Duration(pcm, config.sampleRate);
     // The clip is a fixed length, so schedule clearing the speaking flag once
     // it has finished playing (guarded so a newer utterance is not cleared).
-    final durationMs =
-        (samples.length / config.sampleRate * 1000).round() + _playbackTailMs;
-    Future<void>.delayed(Duration(milliseconds: durationMs), () {
+    final clearAtMs = clipDuration.inMilliseconds + _playbackTailMs;
+    Future<void>.delayed(Duration(milliseconds: clearAtMs), () {
       if (_generation == generation) {
         _setPlayback(activeId: null, isSpeaking: false);
       }
     });
+    return clipDuration;
   }
 
   /// Stops playback immediately.
@@ -168,63 +409,34 @@ class PiperTtsService {
     _setPlayback(activeId: null, isSpeaking: false);
   }
 
-  /// Runs the Piper model and returns the raw float32 audio samples.
-  Float32List _synthesize(Int64List ids, {required bool slow}) {
-    final effectiveLengthScale =
-        slow ? config.lengthScale * 1.35 : config.lengthScale;
-
-    final input =
-        OrtValueTensor.createTensorWithDataList(ids, [1, ids.length]);
-    final inputLengths = OrtValueTensor.createTensorWithDataList(
-      Int64List.fromList([ids.length]),
-      [1],
-    );
-    final scales = OrtValueTensor.createTensorWithDataList(
-      Float32List.fromList(
-        [config.noiseScale, effectiveLengthScale, config.noiseW],
-      ),
-      [3],
-    );
-    final runOptions = OrtRunOptions();
-
-    List<OrtValue?>? outputs;
-    try {
-      outputs = _session.run(runOptions, {
-        'input': input,
-        'input_lengths': inputLengths,
-        'scales': scales,
-      });
-
-      final output = outputs.firstOrNull;
-      final value = output?.value;
-      if (value is List<double>) {
-        return Float32List.fromList(value);
-      }
-      if (value is List<List<double>>) {
-        return Float32List.fromList(value.first);
-      }
-      throw StateError('Unexpected Piper output type: ${value.runtimeType}');
-    } finally {
-      input.release();
-      inputLengths.release();
-      scales.release();
-      runOptions.release();
-      outputs?.forEach((output) => output?.release());
-    }
-  }
-
   void _setPlayback({String? activeId, required bool isSpeaking}) {
     playbackState.value =
         PiperPlaybackState(activeId: activeId, isSpeaking: isSpeaking);
   }
 
-  /// Releases the ONNX session and audio resources.
+  /// Releases the background synthesis isolate and audio resources.
   void dispose() {
+    _disposed = true;
     _generation++;
+    for (final completer in _pendingSyntheses.values) {
+      if (!completer.isCompleted) {
+        completer.completeError(StateError('PiperTtsService disposed'));
+      }
+    }
+    _pendingSyntheses.clear();
+    _pcmCache.clear();
+    final ready = _readyCompleter;
+    if (ready != null && !ready.isCompleted) {
+      ready.completeError(StateError('PiperTtsService disposed'));
+    }
+    _readyCompleter = null;
+    _workerPort?.send(<Object?>['shutdown']);
+    _workerIsolate?.kill(priority: Isolate.immediate);
+    _workerIsolate = null;
+    _workerPort = null;
+    _replySubscription?.cancel();
+    _replyPort?.close();
     playbackState.dispose();
-    _session.release();
-    _sessionOptions.release();
-    OrtEnv.instance.release();
   }
 }
 

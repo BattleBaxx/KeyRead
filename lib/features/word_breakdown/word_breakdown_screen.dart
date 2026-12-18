@@ -1,0 +1,839 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/audio/piper_tts_service.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/keycap_button.dart';
+import '../../data/models/phonics_chunk.dart';
+import '../../data/models/word_entry.dart';
+import '../../data/repositories/words_repository.dart';
+import '../bookmarks/bookmarks_provider.dart';
+import '../voice_search/voice_search_overlay.dart';
+import 'playback_timeline.dart';
+import 'widgets/instant_search_bar.dart';
+import 'widgets/phonics_tile.dart';
+
+/// Looks up all heteronym [WordEntry] rows for a given headword.
+final wordEntriesProvider =
+    FutureProvider.family<List<WordEntry>, String>((ref, word) async {
+  final repo = await ref.watch(wordsRepositoryProvider.future);
+  return repo.getWord(word.trim().toLowerCase());
+});
+
+/// Zero-scroll Word Breakdown screen matching `docs/design/word_breakdown` and
+/// `docs/design/word_breakdown_two_meanings`.
+class WordBreakdownScreen extends ConsumerStatefulWidget {
+  const WordBreakdownScreen({
+    super.key,
+    required this.word,
+    this.onNavigateToHome,
+    this.onNavigateToWord,
+  });
+
+  final String word;
+
+  /// Optional override when tapping Back / Bookmarks button.
+  final VoidCallback? onNavigateToHome;
+
+  /// Optional override when picking a new word via search or voice search.
+  final ValueChanged<String>? onNavigateToWord;
+
+  @override
+  ConsumerState<WordBreakdownScreen> createState() =>
+      _WordBreakdownScreenState();
+}
+
+class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
+  int _activeVariantIndex = 0;
+  int? _selectedChunkOrder;
+  int? _activeHighlightChunkOrder;
+  PhonicsTileHighlight _activeHighlightMode = PhonicsTileHighlight.none;
+  bool _slowMode = false;
+  bool _isSearchExpanded = false;
+
+  /// Pending keycap highlights for the current utterance. A highlight sequence
+  /// is timed from the real synthesized clip length, never a fixed guess.
+  final List<Timer> _highlightTimers = <Timer>[];
+
+  /// Bumped whenever a sequence is cancelled so stale async work cannot
+  /// restart a highlight that has already been superseded.
+  int _highlightGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _recordHistory(widget.word);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant WordBreakdownScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.word.toLowerCase() != widget.word.toLowerCase()) {
+      _cancelHighlightSequence();
+      setState(() {
+        _activeVariantIndex = 0;
+        _selectedChunkOrder = null;
+        _activeHighlightChunkOrder = null;
+        _activeHighlightMode = PhonicsTileHighlight.none;
+        _isSearchExpanded = false;
+      });
+      _recordHistory(widget.word);
+    }
+  }
+
+  @override
+  void dispose() {
+    _cancelHighlightSequence();
+    super.dispose();
+  }
+
+  void _recordHistory(String word) {
+    final notifier = ref.read(bookmarksProvider.notifier);
+    unawaited(notifier.recordView(word));
+  }
+
+  /// Cancels every pending highlight and invalidates in-flight scheduling.
+  void _cancelHighlightSequence() {
+    _highlightGeneration++;
+    for (final timer in _highlightTimers) {
+      timer.cancel();
+    }
+    _highlightTimers.clear();
+  }
+
+  /// Runs [action] after [delay] unless the sequence was cancelled first.
+  void _scheduleHighlight(Duration delay, VoidCallback action) {
+    final generation = _highlightGeneration;
+    _highlightTimers.add(
+      Timer(delay, () {
+        if (!mounted || generation != _highlightGeneration) return;
+        action();
+      }),
+    );
+  }
+
+  void _showChunkHighlight(int chunkOrder, PhonicsTileHighlight mode) {
+    setState(() {
+      _activeHighlightChunkOrder = chunkOrder;
+      _activeHighlightMode = mode;
+    });
+  }
+
+  void _clearChunkHighlight() {
+    setState(() {
+      _activeHighlightChunkOrder = null;
+      _activeHighlightMode = PhonicsTileHighlight.none;
+    });
+  }
+
+  /// Speaks [ipa] and returns the real playback length of the clip (silence
+  /// padding included), or `null` when TTS is unavailable/failed or a newer
+  /// utterance replaced this one.
+  Future<Duration?> _speakIpa(String ipa, {bool? slowOverride}) async {
+    final ttsAsync = ref.read(piperTtsServiceProvider);
+    final tts = ttsAsync.value;
+    if (tts == null) return null;
+    try {
+      return await tts.speakIpa(ipa, slow: slowOverride ?? _slowMode);
+    } catch (_) {
+      // Audio playback errors should not crash the UI.
+      return null;
+    }
+  }
+
+  Future<void> _onTileTapped(PhonicsChunk chunk) async {
+    _cancelHighlightSequence();
+    final generation = _highlightGeneration;
+    setState(() {
+      _selectedChunkOrder = chunk.chunkOrder;
+      _activeHighlightChunkOrder = chunk.chunkOrder;
+      _activeHighlightMode = PhonicsTileHighlight.cobalt;
+    });
+
+    // Hold the keycap highlight for exactly as long as its sound plays.
+    final clipDuration = await _speakIpa(chunk.ipa);
+    if (!mounted || generation != _highlightGeneration) return;
+    _scheduleHighlight(
+      clipDuration ?? const Duration(milliseconds: 380),
+      _clearChunkHighlight,
+    );
+  }
+
+  Future<void> _onPlayFullWord(WordEntry entry) async {
+    _cancelHighlightSequence();
+    final generation = _highlightGeneration;
+    final chunks = entry.chunks;
+
+    // Relative speaking time of each chunk. The word clip's real length (which
+    // includes the silence padding) anchors the total, so the last highlight
+    // always ends exactly when the audio ends.
+    final weights = <Duration>[
+      for (final chunk in chunks) estimateChunkSpeechWeight(chunk.ipa),
+    ];
+
+    final clipDuration = await _speakIpa(entry.fullIpa);
+    if (!mounted || generation != _highlightGeneration) return;
+
+    if (chunks.isEmpty) {
+      _clearChunkHighlight();
+      return;
+    }
+
+    final steps = buildChunkHighlightTimeline(
+      chunkOrders: [for (final chunk in chunks) chunk.chunkOrder],
+      weights: weights,
+      clipDuration: clipDuration ?? _estimateClipDuration(weights),
+      leadingSilenceMs: PiperTtsService.leadingSilenceMs,
+      trailingSilenceMs: PiperTtsService.trailingSilenceMs,
+    );
+
+    for (final step in steps) {
+      _scheduleHighlight(
+        step.start,
+        () => _showChunkHighlight(step.chunkOrder, PhonicsTileHighlight.emerald),
+      );
+    }
+    if (steps.isNotEmpty) {
+      _scheduleHighlight(steps.last.end, _clearChunkHighlight);
+    }
+  }
+
+  /// Fallback clip length when TTS reports nothing (e.g. audio unavailable):
+  /// the estimated speech time plus the same padding the engine would add.
+  Duration _estimateClipDuration(List<Duration> weights) {
+    final speech = weights.fold(
+      Duration.zero,
+      (total, weight) => total + weight,
+    );
+    return speech +
+        const Duration(
+          milliseconds: PiperTtsService.leadingSilenceMs +
+              PiperTtsService.trailingSilenceMs,
+        );
+  }
+
+  void _onToggleSlowMode(WordEntry entry) {
+    setState(() {
+      _slowMode = !_slowMode;
+    });
+  }
+
+  void _handleWordSelected(String selectedWord) {
+    setState(() => _isSearchExpanded = false);
+    final callback = widget.onNavigateToWord;
+    if (callback != null) {
+      callback(selectedWord);
+    } else {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => WordBreakdownScreen(word: selectedWord),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleOpenVoiceSearch() async {
+    final result = await showVoiceSearchOverlay(context);
+    if (!mounted || result == null || result.trim().isEmpty) return;
+    _handleWordSelected(result.trim().toLowerCase());
+  }
+
+  void _handleBackOrHome() {
+    final callback = widget.onNavigateToHome;
+    if (callback != null) {
+      callback();
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  PhonicsChunk? _resolveActiveTipChunk(WordEntry entry) {
+    if (_selectedChunkOrder != null) {
+      for (final chunk in entry.chunks) {
+        if (chunk.chunkOrder == _selectedChunkOrder &&
+            chunk.tip != null &&
+            chunk.tip!.trim().isNotEmpty) {
+          return chunk;
+        }
+      }
+    }
+    for (final chunk in entry.chunks) {
+      if (chunk.isTricky && chunk.tip != null && chunk.tip!.trim().isNotEmpty) {
+        return chunk;
+      }
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entriesAsync = ref.watch(wordEntriesProvider(widget.word));
+    final bookmarksAsync = ref.watch(bookmarksProvider);
+    final isBookmarked =
+        bookmarksAsync.value?.isBookmarked(widget.word) ?? false;
+
+    return Scaffold(
+      backgroundColor: AppColors.lightSurface,
+      resizeToAvoidBottomInset: false,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 448),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.pageMargin,
+                vertical: AppSpacing.gutterLg,
+              ),
+              child: entriesAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(
+                    color: AppColors.cobaltElectric,
+                  ),
+                ),
+                error: (err, _) => Center(
+                  child: Text(
+                    'Could not load "${widget.word}".',
+                    style: AppTypography.bodyLg,
+                  ),
+                ),
+                data: (entries) {
+                  if (entries.isEmpty) {
+                    return _buildNotFoundState();
+                  }
+
+                  final safeIndex = _activeVariantIndex.clamp(
+                    0,
+                    entries.length - 1,
+                  );
+                  final currentEntry = entries[safeIndex];
+                  final activeTipChunk = _resolveActiveTipChunk(currentEntry);
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Compact Top Bar
+                      _buildTopBar(isBookmarked: isBookmarked),
+                      if (_isSearchExpanded) ...[
+                        const SizedBox(height: AppSpacing.gutterMd),
+                        InstantSearchBar(
+                          autofocus: true,
+                          showHelperText: false,
+                          onWordSelected: _handleWordSelected,
+                          onMicTap: _handleOpenVoiceSearch,
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.gutterMd),
+
+                      // Word Header + Audio Controls
+                      _buildWordHeader(currentEntry),
+
+                      // Heteronym Switcher (shown ONLY when > 1 entry)
+                      if (entries.length > 1) ...[
+                        const SizedBox(height: AppSpacing.gutterMd),
+                        _buildHeteronymSwitcher(entries, safeIndex),
+                      ],
+
+                      const SizedBox(height: AppSpacing.gutterLg),
+
+                      // Center Hero: Interactive 3D Syllable Tiles + Inline Tip Strip
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.gutterXs,
+                              ),
+                              child: Text(
+                                'TAP EACH PART TO HEAR IT',
+                                style: AppTypography.labelSm.copyWith(
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.gutterSm),
+                            Flexible(
+                              child: _buildTilesSection(
+                                currentEntry,
+                                activeTipChunk: activeTipChunk,
+                              ),
+                            ),
+                            if (activeTipChunk != null) ...[
+                              const SizedBox(height: AppSpacing.gutterMd),
+                              _buildPhonicsTipStrip(activeTipChunk),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.gutterMd),
+
+                      // Bottom Anchored Simple Meaning Card
+                      _buildMeaningCard(currentEntry),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar({required bool isBookmarked}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        KeycapButton(
+          key: const Key('back_home_button'),
+          semanticLabel: 'Back to Home',
+          variant: KeycapVariant.neutral,
+          width: 44,
+          height: 44,
+          onTap: _handleBackOrHome,
+          child: const Icon(
+            Icons.arrow_back,
+            size: 20,
+            color: AppColors.lightOnSurface,
+          ),
+        ),
+        Row(
+          children: [
+            KeycapButton(
+              key: const Key('bookmark_toggle_button'),
+              semanticLabel: isBookmarked ? 'Remove saved word' : 'Save word',
+              variant: KeycapVariant.neutral,
+              isActive: isBookmarked,
+              width: 44,
+              height: 44,
+              backgroundColor: isBookmarked
+                  ? AppColors.lightPrimaryContainer
+                  : AppColors.lightSurfaceContainerLowest,
+              borderColor: isBookmarked
+                  ? AppColors.cobaltElectric
+                  : AppColors.lightOutlineVariant,
+              onTap: () {
+                ref
+                    .read(bookmarksProvider.notifier)
+                    .toggleBookmark(widget.word);
+              },
+              child: Icon(
+                isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                size: 20,
+                color: isBookmarked
+                    ? AppColors.lightOnPrimaryContainer
+                    : AppColors.lightOnSurface,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.gutterSm),
+            KeycapButton(
+              key: const Key('quick_search_toggle_button'),
+              semanticLabel: 'Quick search',
+              variant: KeycapVariant.neutral,
+              isActive: _isSearchExpanded,
+              width: 44,
+              height: 44,
+              onTap: () {
+                setState(() => _isSearchExpanded = !_isSearchExpanded);
+              },
+              child: Icon(
+                _isSearchExpanded ? Icons.close : Icons.search,
+                size: 20,
+                color: AppColors.lightOnSurface,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWordHeader(WordEntry entry) {
+    final ttsAsync = ref.watch(piperTtsServiceProvider);
+    final playbackListenable = ttsAsync.value?.playbackState;
+
+    Widget buildPlayControls(PiperPlaybackState playback) {
+      final isPlayingFullWord =
+          playback.isSpeaking && playback.activeId == entry.fullIpa;
+
+      return Row(
+        children: [
+          Expanded(
+            child: KeycapButton(
+              key: const Key('play_word_button'),
+              semanticLabel: 'Play full word',
+              variant: isPlayingFullWord
+                  ? KeycapVariant.emerald
+                  : KeycapVariant.cobalt,
+              isActive: isPlayingFullWord,
+              height: 48,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.gutterXl,
+              ),
+              onTap: () => _onPlayFullWord(entry),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    isPlayingFullWord ? Icons.graphic_eq : Icons.volume_up,
+                    size: 20,
+                    color: isPlayingFullWord
+                        ? AppColors.lightOnTertiary
+                        : AppColors.lightOnPrimary,
+                  ),
+                  const SizedBox(width: AppSpacing.gutterSm),
+                  Text(
+                    isPlayingFullWord ? 'Playing' : 'Play',
+                    style: AppTypography.labelLg.copyWith(
+                      color: isPlayingFullWord
+                          ? AppColors.lightOnTertiary
+                          : AppColors.lightOnPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.gutterSm),
+          KeycapButton(
+            key: const Key('slow_mode_toggle_button'),
+            semanticLabel: 'Toggle slow speed',
+            variant: _slowMode ? KeycapVariant.emerald : KeycapVariant.neutral,
+            isActive: _slowMode,
+            height: 48,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.gutterLg,
+            ),
+            onTap: () => _onToggleSlowMode(entry),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.speed,
+                  size: 18,
+                  color: _slowMode
+                      ? AppColors.lightOnTertiary
+                      : AppColors.lightOnSurface,
+                ),
+                const SizedBox(width: AppSpacing.gutterXs),
+                Text(
+                  '0.75x Slow',
+                  style: AppTypography.labelLg.copyWith(
+                    color: _slowMode
+                        ? AppColors.lightOnTertiary
+                        : AppColors.lightOnSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          entry.word,
+          key: const Key('word_title_text'),
+          style: AppTypography.displayLgMobile,
+        ),
+        const SizedBox(height: AppSpacing.gutterMd),
+        if (playbackListenable != null)
+          ValueListenableBuilder<PiperPlaybackState>(
+            valueListenable: playbackListenable,
+            builder: (context, playback, _) => buildPlayControls(playback),
+          )
+        else
+          buildPlayControls(const PiperPlaybackState()),
+      ],
+    );
+  }
+
+  Widget _buildHeteronymSwitcher(List<WordEntry> entries, int activeIndex) {
+    return SingleChildScrollView(
+      key: const Key('heteronym_switcher'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < entries.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppSpacing.gutterSm),
+            _buildHeteronymPill(
+              index: i,
+              label: entries[i].heteronymLabel ?? 'Pronunciation ${i + 1}',
+              isSelected: i == activeIndex,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeteronymPill({
+    required int index,
+    required String label,
+    required bool isSelected,
+  }) {
+    return GestureDetector(
+      key: ValueKey('heteronym_pill_$index'),
+      onTap: () {
+        _cancelHighlightSequence();
+        setState(() {
+          _activeVariantIndex = index;
+          _selectedChunkOrder = null;
+          _activeHighlightChunkOrder = null;
+          _activeHighlightMode = PhonicsTileHighlight.none;
+        });
+      },
+      child: AnimatedContainer(
+        duration: AppSpacing.keycapPressDuration,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutterLg,
+          vertical: AppSpacing.gutterSm,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? AppColors.cobaltElectric
+              : AppColors.lightSurfaceContainerLowest,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.cobaltLip
+                : AppColors.lightOutlineVariant,
+            width: 2,
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppTypography.labelSm.copyWith(
+            color: isSelected
+                ? AppColors.lightOnPrimary
+                : AppColors.lightOnSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTilesSection(
+    WordEntry entry, {
+    required PhonicsChunk? activeTipChunk,
+  }) {
+    final chunks = entry.chunks;
+    if (chunks.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final isLongWord = chunks.length >= 5;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!isLongWord) {
+          return Row(
+            key: const Key('phonics_tiles_row'),
+            children: [
+              for (var i = 0; i < chunks.length; i++) ...[
+                if (i > 0) const SizedBox(width: AppSpacing.gutterMd),
+                Expanded(
+                  child: PhonicsTile(
+                    key: ValueKey('phonics_tile_${chunks[i].chunkOrder}'),
+                    chunk: chunks[i],
+                    isSelected:
+                        activeTipChunk?.chunkOrder == chunks[i].chunkOrder,
+                    highlight:
+                        _activeHighlightChunkOrder == chunks[i].chunkOrder
+                            ? _activeHighlightMode
+                            : PhonicsTileHighlight.none,
+                    onTap: () => _onTileTapped(chunks[i]),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
+
+        // For 5+ chunks, wrap gracefully across two compact rows so all tiles
+        // remain large, legible, and fit without vertical scrolling.
+        final columns = (chunks.length / 2).ceil().clamp(3, 4);
+        final spacing = AppSpacing.gutterSm;
+        final tileWidth =
+            (constraints.maxWidth - (spacing * (columns - 1))) / columns;
+
+        return Wrap(
+          key: const Key('phonics_tiles_wrap'),
+          spacing: spacing,
+          runSpacing: AppSpacing.gutterMd,
+          children: [
+            for (final chunk in chunks)
+              SizedBox(
+                width: tileWidth,
+                child: PhonicsTile(
+                  key: ValueKey('phonics_tile_${chunk.chunkOrder}'),
+                  chunk: chunk,
+                  compact: true,
+                  isSelected: activeTipChunk?.chunkOrder == chunk.chunkOrder,
+                  highlight: _activeHighlightChunkOrder == chunk.chunkOrder
+                      ? _activeHighlightMode
+                      : PhonicsTileHighlight.none,
+                  onTap: () => _onTileTapped(chunk),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPhonicsTipStrip(PhonicsChunk chunk) {
+    final tip = chunk.tip ?? '';
+    final tipIpa = chunk.tipIpa;
+
+    return Container(
+      key: const Key('phonics_tip_strip'),
+      padding: const EdgeInsets.all(AppSpacing.gutterMd),
+      decoration: BoxDecoration(
+        color: AppColors.coralTint,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        border: Border.all(color: AppColors.coralBright, width: 2),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.lightbulb,
+            color: AppColors.lightSecondary,
+            size: 22,
+          ),
+          const SizedBox(width: AppSpacing.gutterMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'TRICKY SPELLING',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.lightSecondary,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                Text(
+                  tip,
+                  key: const Key('phonics_tip_text'),
+                  style: AppTypography.titleMd.copyWith(
+                    color: AppColors.lightOnSecondaryContainer,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (tipIpa != null && tipIpa.trim().isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.gutterMd),
+            KeycapButton(
+              key: const Key('tip_speak_button'),
+              semanticLabel: 'Hear phonics tip read aloud',
+              variant: KeycapVariant.coral,
+              width: 44,
+              height: 44,
+              onTap: () => _speakIpa(tipIpa),
+              child: const Icon(
+                Icons.volume_up,
+                color: AppColors.lightOnSecondary,
+                size: 20,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMeaningCard(WordEntry entry) {
+    return Container(
+      key: const Key('meaning_card'),
+      padding: const EdgeInsets.all(AppSpacing.gutterLg),
+      decoration: BoxDecoration(
+        color: AppColors.lightSurfaceContainer,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'MEANING',
+                  style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+                ),
+                const SizedBox(height: AppSpacing.gutterXs),
+                Text(
+                  entry.simpleMeaning,
+                  key: const Key('meaning_text'),
+                  style: AppTypography.bodyMd,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.gutterMd),
+          KeycapButton(
+            key: const Key('meaning_speak_button'),
+            semanticLabel: 'Hear meaning read aloud',
+            variant: KeycapVariant.cobalt,
+            width: 48,
+            height: 48,
+            onTap: () => _speakIpa(entry.meaningIpa),
+            child: const Icon(
+              Icons.volume_up,
+              color: AppColors.lightOnPrimary,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNotFoundState() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildTopBar(isBookmarked: false),
+        const SizedBox(height: AppSpacing.gutterLg),
+        InstantSearchBar(
+          autofocus: false,
+          onWordSelected: _handleWordSelected,
+          onMicTap: _handleOpenVoiceSearch,
+        ),
+        Expanded(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Word not found',
+                  style: AppTypography.headlineSm,
+                ),
+                const SizedBox(height: AppSpacing.gutterSm),
+                Text(
+                  '“${widget.word}” is not in the offline phonics dictionary.',
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.lightOnSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

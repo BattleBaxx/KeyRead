@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -123,5 +124,23 @@ class UserDatabase {
       limit: limit,
     );
     return rows.map((row) => row['word'] as String).toList();
+  }
+}
+
+/// Opens `user_data.db` and keeps the [UserDatabase] alive for the app's
+/// lifetime.
+final userDatabaseProvider =
+    AsyncNotifierProvider<UserDatabaseNotifier, UserDatabase>(
+  UserDatabaseNotifier.new,
+);
+
+/// Riverpod notifier that owns the singleton [UserDatabase].
+class UserDatabaseNotifier extends AsyncNotifier<UserDatabase> {
+  @override
+  Future<UserDatabase> build() async {
+    final userDatabase = UserDatabase();
+    await userDatabase.open();
+    ref.onDispose(userDatabase.close);
+    return userDatabase;
   }
 }
