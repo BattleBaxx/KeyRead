@@ -70,12 +70,10 @@ class ReminderSettingsNotifier extends AsyncNotifier<ReminderSettings> {
     await prefs.setBool(_enabledKey, false);
     await service.cancel();
 
-    final hour = prefs.getInt(_hourKey) ?? 9;
-    final minute = prefs.getInt(_minuteKey) ?? 0;
     state = AsyncData(
       ReminderSettings(
         enabled: false,
-        time: TimeOfDay(hour: hour, minute: minute),
+        time: state.requireValue.time,
       ),
     );
   }

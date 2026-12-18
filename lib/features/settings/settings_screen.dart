@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -160,9 +162,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           key: const Key('reminder_time_row'),
                           label: 'Reminder time',
                           value: _formatTime(time),
-                          onTap: () {
-                            _pickTime(time);
-                          },
+                          onTap: () => unawaited(_pickTime(time)),
                         ),
                       ],
                     ],
@@ -178,17 +178,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       _DestructiveRow(
                         key: const Key('clear_history_row'),
                         label: 'Clear recent history',
-                        onTap: () {
-                          _confirmClearHistory();
-                        },
+                        onTap: () => unawaited(_confirmClearHistory()),
                       ),
                       const _RowDivider(),
                       _DestructiveRow(
                         key: const Key('clear_bookmarks_row'),
                         label: 'Clear bookmarks',
-                        onTap: () {
-                          _confirmClearBookmarks();
-                        },
+                        onTap: () => unawaited(_confirmClearBookmarks()),
                       ),
                     ],
                   ),

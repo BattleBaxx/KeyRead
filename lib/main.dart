@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/ads/ad_banner.dart';
 import 'core/audio/piper_tts_service.dart';
 import 'core/notifications/reminder_service.dart';
+import 'core/notifications/reminder_settings_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/user_database.dart';
 import 'data/repositories/words_repository.dart';
@@ -13,8 +14,20 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Start the ads SDK in the background; it never blocks app startup.
   AdConfig.initialize().ignore();
-  await ReminderService().init();
-  runApp(const ProviderScope(child: KeyReadApp()));
+
+  // Initialise the notification channel once using the same service instance
+  // that reminderServiceProvider will expose to the rest of the app.
+  final reminderService = ReminderService();
+  await reminderService.init();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        reminderServiceProvider.overrideWithValue(reminderService),
+      ],
+      child: const KeyReadApp(),
+    ),
+  );
 }
 
 /// Coordinates first-launch initialization of the bundled phonics database,
