@@ -100,6 +100,7 @@ class WordsRepository {
       "WHERE LENGTH(word) BETWEEN 5 AND 12 "
       "AND word NOT LIKE '%-%' "
       "AND word NOT LIKE '% %' "
+      'ORDER BY id ASC '
       'LIMIT 1 OFFSET ?',
       [offset],
     );
@@ -162,13 +163,22 @@ class WordsRepository {
 
   /// Distinct words starting with [prefix] (case-insensitive) for
   /// autocomplete, ordered by length then alphabetically.
+  ///
+  /// Special LIKE characters (`%`, `_`, `\`) in [prefix] are escaped so they
+  /// are matched literally rather than treated as wildcards.
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async {
+    // Escape LIKE special characters so the prefix is matched literally.
+    // The backslash replacement must come first to avoid double-escaping.
+    final escaped = prefix
+        .replaceAll('\\', '\\\\') // escape \ → \\ (must come first)
+        .replaceAll('%', '\\%') // escape % → \%
+        .replaceAll('_', '\\_'); // escape _ → \_
     final rows = await _database.query(
       entriesTable,
       distinct: true,
       columns: ['word'],
-      where: "LOWER(word) LIKE LOWER(?) || '%'",
-      whereArgs: [prefix],
+      where: "LOWER(word) LIKE LOWER(?) || '%' ESCAPE '\\'",
+      whereArgs: [escaped],
       orderBy: 'LENGTH(word) ASC, LOWER(word) ASC',
       limit: limit,
     );
