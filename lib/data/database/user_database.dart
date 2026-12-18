@@ -185,6 +185,24 @@ class UserDatabase {
     await db.delete(bookmarksTable);
   }
 
+  /// Total number of unique words the user has looked up.
+  Future<int> getHistoryCount() async {
+    final db = await open();
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM $historyTable',
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  /// Total number of bookmarked words.
+  Future<int> getBookmarkCount() async {
+    final db = await open();
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM $bookmarksTable',
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
   static String _todayKey() {
     final now = DateTime.now();
     final m = now.month.toString().padLeft(2, '0');
