@@ -129,6 +129,51 @@ void main() {
       );
     });
   });
+
+  group('getWords (batch)', () {
+    test('returns entries for all requested words', () async {
+      final result = await repository.getWords(['read', 'bat']);
+      expect(result.keys, containsAll(['read', 'bat']));
+      expect(result['read'], hasLength(2));
+      expect(result['bat'], hasLength(1));
+    });
+
+    test('is case-insensitive — keys are always lowercase', () async {
+      final result = await repository.getWords(['READ', 'Bat']);
+      expect(result.containsKey('read'), isTrue);
+      expect(result.containsKey('bat'), isTrue);
+    });
+
+    test('omits unknown words from result map', () async {
+      final result = await repository.getWords(['read', 'zzzz']);
+      expect(result.containsKey('zzzz'), isFalse);
+      expect(result['read'], hasLength(2));
+    });
+
+    test('returns empty map for empty input', () async {
+      expect(await repository.getWords([]), isEmpty);
+    });
+
+    test('chunks are present and ordered', () async {
+      final result = await repository.getWords(['read']);
+      final entries = result['read']!;
+      final present = entries.firstWhere((e) => e.heteronymLabel == 'present tense');
+      expect(present.chunks.map((c) => c.chunkOrder).toList(), [0, 1, 2]);
+    });
+  });
+
+  group('getRandomFilteredWords', () {
+    test('returns at most count entries', () async {
+      final results = await repository.getRandomFilteredWords(2);
+      // The seed only has short words (3-4 chars), none pass the 5-12 filter.
+      // So expect empty.
+      expect(results, isEmpty);
+    });
+
+    test('returns empty list for count <= 0', () async {
+      expect(await repository.getRandomFilteredWords(0), isEmpty);
+    });
+  });
 }
 
 Future<void> _seed(Database db) async {

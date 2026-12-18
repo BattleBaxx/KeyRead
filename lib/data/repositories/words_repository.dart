@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -28,24 +26,14 @@ class WordsRepository {
       whereArgs: [word],
       orderBy: 'id ASC',
     );
-
-    final entries = <WordEntry>[];
-    for (final row in entryRows) {
+    final chunksByEntryId = await _attachChunks(entryRows);
+    return entryRows.map((row) {
       final entryId = row['id'] as int;
-      final chunkRows = await _database.query(
-        chunksTable,
-        where: 'entry_id = ?',
-        whereArgs: [entryId],
-        orderBy: 'chunk_order ASC',
+      return WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
       );
-      entries.add(
-        WordEntry.fromMap(
-          row,
-          chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
-        ),
-      );
-    }
-    return entries;
+    }).toList();
   }
 
   /// Returns every entry whose `full_ipa` matches [fullIpa], each with its
@@ -60,24 +48,14 @@ class WordsRepository {
       whereArgs: [fullIpa],
       orderBy: 'id ASC',
     );
-
-    final entries = <WordEntry>[];
-    for (final row in entryRows) {
+    final chunksByEntryId = await _attachChunks(entryRows);
+    return entryRows.map((row) {
       final entryId = row['id'] as int;
-      final chunkRows = await _database.query(
-        chunksTable,
-        where: 'entry_id = ?',
-        whereArgs: [entryId],
-        orderBy: 'chunk_order ASC',
+      return WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
       );
-      entries.add(
-        WordEntry.fromMap(
-          row,
-          chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
-        ),
-      );
-    }
-    return entries;
+    }).toList();
   }
 
   /// Returns the count of entries that pass the WOTD filter:
@@ -146,19 +124,75 @@ class WordsRepository {
   ///
   /// May return fewer than [count] entries if the pool is smaller than [count].
   Future<List<WordEntry>> getRandomFilteredWords(int count) async {
-    final total = await getFilteredWordCount();
-    if (total == 0) return [];
-    final random = Random();
-    final offsets = <int>{};
-    while (offsets.length < count && offsets.length < total) {
-      offsets.add(random.nextInt(total));
+    if (count <= 0) return [];
+    final entryRows = await _database.rawQuery(
+      'SELECT * FROM $entriesTable '
+      "WHERE LENGTH(word) BETWEEN 5 AND 12 "
+      "AND word NOT LIKE '%-%' "
+      "AND word NOT LIKE '% %' "
+      'ORDER BY RANDOM() LIMIT ?',
+      [count],
+    );
+    final chunksByEntryId = await _attachChunks(entryRows);
+    return entryRows.map((row) {
+      final entryId = row['id'] as int;
+      return WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
+      );
+    }).toList();
+  }
+
+  /// Returns all entries for each word in [words] in a single round-trip,
+  /// keyed by lowercase word spelling.
+  ///
+  /// Words with no entries in the database are absent from the returned map.
+  /// Returns an empty map when [words] is empty.
+  Future<Map<String, List<WordEntry>>> getWords(List<String> words) async {
+    if (words.isEmpty) return {};
+    final lower = words.map((w) => w.toLowerCase()).toList();
+    final placeholders = List.filled(lower.length, '?').join(', ');
+    final entryRows = await _database.rawQuery(
+      'SELECT * FROM $entriesTable '
+      'WHERE LOWER(word) IN ($placeholders) '
+      'ORDER BY id ASC',
+      lower,
+    );
+    final chunksByEntryId = await _attachChunks(entryRows);
+    final result = <String, List<WordEntry>>{};
+    for (final row in entryRows) {
+      final entryId = row['id'] as int;
+      final entry = WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
+      );
+      result.putIfAbsent(entry.word.toLowerCase(), () => []).add(entry);
     }
-    final entries = <WordEntry>[];
-    for (final offset in offsets) {
-      final entry = await getFilteredWordAtOffset(offset);
-      if (entry != null) entries.add(entry);
+    return result;
+  }
+
+  /// Fetches all chunks for the given [entryRows] in a single query and groups
+  /// them by entry id.
+  ///
+  /// Returns an empty map when [entryRows] is empty.
+  Future<Map<int, List<PhonicsChunk>>> _attachChunks(
+    List<Map<String, Object?>> entryRows,
+  ) async {
+    if (entryRows.isEmpty) return {};
+    final ids = entryRows.map((r) => r['id'] as int).toList();
+    final placeholders = List.filled(ids.length, '?').join(', ');
+    final chunkRows = await _database.rawQuery(
+      'SELECT * FROM $chunksTable '
+      'WHERE entry_id IN ($placeholders) '
+      'ORDER BY entry_id ASC, chunk_order ASC',
+      ids,
+    );
+    final map = <int, List<PhonicsChunk>>{};
+    for (final row in chunkRows) {
+      final entryId = row['entry_id'] as int;
+      map.putIfAbsent(entryId, () => []).add(PhonicsChunk.fromMap(row));
     }
-    return entries;
+    return map;
   }
 
   /// Distinct words starting with [prefix] (case-insensitive) for
