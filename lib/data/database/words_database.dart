@@ -24,23 +24,23 @@ class WordsDatabase {
 
   static const String _versionKey = 'words_db_version';
 
-  Database? _database;
+  Future<Database>? _openFuture;
 
   /// Opens (and on first launch provisions) the read-only words database.
-  Future<Database> open() async {
-    final existing = _database;
-    if (existing != null) return existing;
+  ///
+  /// Concurrent callers all await the same [Future], preventing duplicate
+  /// database instances from being opened and leaked.
+  Future<Database> open() => _openFuture ??= _open();
 
+  Future<Database> _open() async {
     final databasesPath = await getDatabasesPath();
     final dbPath = p.join(databasesPath, fileName);
     await _syncAsset(dbPath);
 
-    final database = await openDatabase(
+    return openDatabase(
       dbPath,
       options: OpenDatabaseOptions(readOnly: true),
     );
-    _database = database;
-    return database;
   }
 
   /// Copies the bundled asset to [dbPath] when the on-device copy is missing
@@ -63,8 +63,10 @@ class WordsDatabase {
 
   /// Closes the underlying database if it is open.
   Future<void> close() async {
-    final database = _database;
-    _database = null;
-    await database?.close();
+    final future = _openFuture;
+    _openFuture = null;
+    if (future == null) return;
+    final database = await future;
+    await database.close();
   }
 }
