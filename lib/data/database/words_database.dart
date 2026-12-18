@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -22,7 +22,8 @@ class WordsDatabase {
   /// on-device copy without touching `user_data.db`.
   static const int currentVersion = 1;
 
-  static const String _versionKey = 'words_db_version';
+  /// [SharedPreferences] key storing the version of the synced `words.db`.
+  static const String versionKey = 'words_db_version';
 
   Future<Database>? _openFuture;
 
@@ -35,7 +36,7 @@ class WordsDatabase {
   Future<Database> _open() async {
     final databasesPath = await getDatabasesPath();
     final dbPath = p.join(databasesPath, fileName);
-    await _syncAsset(dbPath);
+    await syncAsset(dbPath);
 
     return openDatabase(
       dbPath,
@@ -43,22 +44,44 @@ class WordsDatabase {
     );
   }
 
-  /// Copies the bundled asset to [dbPath] when the on-device copy is missing
-  /// or belongs to a version older than [currentVersion].
-  Future<void> _syncAsset(String dbPath) async {
-    final prefs = await SharedPreferences.getInstance();
-    final storedVersion = prefs.getInt(_versionKey) ?? 0;
+  /// Copies the bundled asset to [dbPath] atomically (via a `.tmp` file +
+  /// rename) when the on-device copy is missing or belongs to a version older
+  /// than [version].
+  ///
+  /// Writing to `<dbPath>.tmp` before renaming ensures an interrupted write
+  /// never leaves a partially written `words.db` at the final path.
+  Future<void> syncAsset(
+    String dbPath, {
+    AssetBundle? bundle,
+    SharedPreferences? prefs,
+    int version = currentVersion,
+  }) async {
+    final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
+    final storedVersion = resolvedPrefs.getInt(versionKey) ?? 0;
     final file = File(dbPath);
-    final needsCopy = storedVersion < currentVersion || !await file.exists();
+    final needsCopy = storedVersion < version || !await file.exists();
     if (!needsCopy) return;
 
-    final data = await rootBundle.load(assetPath);
+    final data = await (bundle ?? rootBundle).load(assetPath);
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      flush: true,
-    );
-    await prefs.setInt(_versionKey, currentVersion);
+    final tmpFile = File('$dbPath.tmp');
+    try {
+      await tmpFile.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      await tmpFile.rename(dbPath);
+    } catch (_) {
+      try {
+        if (await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {
+        // Best-effort cleanup; rethrow the original error.
+      }
+      rethrow;
+    }
+    await resolvedPrefs.setInt(versionKey, version);
   }
 
   /// Closes the underlying database if it is open.

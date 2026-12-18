@@ -5,12 +5,13 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:flutter_pcm_sound/flutter_pcm_sound.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:onnxruntime/onnxruntime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pcm_cache.dart';
 import 'piper_config.dart';
@@ -169,6 +170,13 @@ class PiperTtsService {
   static const String assetPrefix = 'assets/tts';
   static const int channelCount = 1;
 
+  /// Bump this when the bundled voice model or config changes so future app
+  /// updates replace the on-device copies.
+  static const int currentModelVersion = 1;
+
+  /// [SharedPreferences] key storing the version of the synced Piper model.
+  static const String modelVersionKey = 'piper_model_version';
+
   /// Silence (ms) prepended to every synthesized clip so the waveform onset is
   /// never clipped by audio-buffer scheduling.
   /// At 22,050 Hz this is 6,615 zero samples.
@@ -222,11 +230,7 @@ class PiperTtsService {
   /// model config, and spawns the background synthesis isolate.
   static Future<PiperTtsService> create() async {
     final supportDir = await getApplicationSupportDirectory();
-    final modelPath = p.join(supportDir.path, modelFileName);
-    final configPath = p.join(supportDir.path, configFileName);
-
-    await _copyAssetIfMissing('$assetPrefix/$modelFileName', modelPath);
-    await _copyAssetIfMissing('$assetPrefix/$configFileName', configPath);
+    final (:modelPath, :configPath) = await syncModelAssets(supportDir.path);
 
     final configJson =
         jsonDecode(await File(configPath).readAsString()) as Map<String, dynamic>;
@@ -242,16 +246,75 @@ class PiperTtsService {
     return service;
   }
 
-  static Future<void> _copyAssetIfMissing(String assetPath, String filePath) async {
-    final file = File(filePath);
-    if (await file.exists()) return;
+  /// Copies the bundled ONNX model and config into [directoryPath] atomically
+  /// (via `.tmp` files + rename) when either file is missing or the stored
+  /// model version is older than [version].
+  ///
+  /// Writing to `<path>.tmp` before renaming ensures an interrupted write never
+  /// leaves a truncated model or config at the final path.
+  static Future<({String modelPath, String configPath})> syncModelAssets(
+    String directoryPath, {
+    AssetBundle? bundle,
+    SharedPreferences? prefs,
+    int version = currentModelVersion,
+  }) async {
+    final modelPath = p.join(directoryPath, modelFileName);
+    final configPath = p.join(directoryPath, configFileName);
 
-    final data = await rootBundle.load(assetPath);
+    final resolvedPrefs = prefs ?? await SharedPreferences.getInstance();
+    final storedVersion = resolvedPrefs.getInt(modelVersionKey) ?? 0;
+    final versionOutdated = storedVersion < version;
+
+    final modelNeedsCopy = versionOutdated || !await File(modelPath).exists();
+    final configNeedsCopy = versionOutdated || !await File(configPath).exists();
+    if (!modelNeedsCopy && !configNeedsCopy) {
+      return (modelPath: modelPath, configPath: configPath);
+    }
+
+    final resolvedBundle = bundle ?? rootBundle;
+    if (modelNeedsCopy) {
+      await _writeAssetAtomically(
+        resolvedBundle,
+        '$assetPrefix/$modelFileName',
+        modelPath,
+      );
+    }
+    if (configNeedsCopy) {
+      await _writeAssetAtomically(
+        resolvedBundle,
+        '$assetPrefix/$configFileName',
+        configPath,
+      );
+    }
+    await resolvedPrefs.setInt(modelVersionKey, version);
+    return (modelPath: modelPath, configPath: configPath);
+  }
+
+  static Future<void> _writeAssetAtomically(
+    AssetBundle bundle,
+    String assetPath,
+    String filePath,
+  ) async {
+    final file = File(filePath);
+    final data = await bundle.load(assetPath);
     await file.parent.create(recursive: true);
-    await file.writeAsBytes(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-      flush: true,
-    );
+    final tmpFile = File('$filePath.tmp');
+    try {
+      await tmpFile.writeAsBytes(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        flush: true,
+      );
+      await tmpFile.rename(filePath);
+    } catch (_) {
+      try {
+        if (await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {
+        // Best-effort cleanup; rethrow the original error.
+      }
+      rethrow;
+    }
   }
 
   Future<void> _startWorker(

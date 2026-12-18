@@ -8,12 +8,37 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/audio/pcm_cache.dart';
 import 'package:keyread/core/audio/piper_config.dart';
 import 'package:keyread/core/audio/piper_tts_service.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeAssetBundle extends CachingAssetBundle {
+  _FakeAssetBundle(this.assets, {this.failingKeys = const {}});
+
+  final Map<String, Uint8List> assets;
+  final Set<String> failingKeys;
+  final List<String> loadedKeys = [];
+
+  @override
+  Future<ByteData> load(String key) async {
+    loadedKeys.add(key);
+    if (failingKeys.contains(key)) {
+      throw StateError('Simulated asset load failure for $key');
+    }
+    final bytes = assets[key];
+    if (bytes == null) {
+      throw StateError('Unexpected asset key: $key');
+    }
+    return ByteData.sublistView(bytes);
+  }
+}
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   // `tokenizeIpa` lives on the pure-Dart PiperModelConfig so it can be verified
   // against the real bundled model without loading the ONNX runtime. It is
   // delegated to by PiperTtsService.tokenizeIpa.
@@ -279,6 +304,214 @@ void main() {
 
       // 100 ms of audio + 600 ms of padding.
       expect(pcm16Duration(pcm, 22050), const Duration(milliseconds: 700));
+    });
+  });
+
+  group('PiperTtsService.syncModelAssets', () {
+    const modelAsset =
+        '${PiperTtsService.assetPrefix}/${PiperTtsService.modelFileName}';
+    const configAsset =
+        '${PiperTtsService.assetPrefix}/${PiperTtsService.configFileName}';
+
+    late Directory tempDir;
+
+    setUp(() async {
+      tempDir = await Directory.systemTemp.createTemp('piper_tts_sync_test_');
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    tearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('copies model and config atomically on first launch and records version',
+        () async {
+      final modelBytes = Uint8List.fromList([10, 20, 30]);
+      final configBytes = Uint8List.fromList([40, 50, 60]);
+      final bundle = _FakeAssetBundle({
+        modelAsset: modelBytes,
+        configAsset: configBytes,
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final result = await PiperTtsService.syncModelAssets(
+        tempDir.path,
+        bundle: bundle,
+        prefs: prefs,
+      );
+
+      expect(result.modelPath, p.join(tempDir.path, PiperTtsService.modelFileName));
+      expect(result.configPath, p.join(tempDir.path, PiperTtsService.configFileName));
+      expect(await File(result.modelPath).readAsBytes(), modelBytes);
+      expect(await File(result.configPath).readAsBytes(), configBytes);
+      expect(await File('${result.modelPath}.tmp').exists(), isFalse);
+      expect(await File('${result.configPath}.tmp').exists(), isFalse);
+      expect(
+        prefs.getInt(PiperTtsService.modelVersionKey),
+        PiperTtsService.currentModelVersion,
+      );
+      expect(bundle.loadedKeys, [modelAsset, configAsset]);
+    });
+
+    test('skips copy when both files exist and version is current', () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      final configPath = p.join(tempDir.path, PiperTtsService.configFileName);
+      await File(modelPath).writeAsBytes([1, 2]);
+      await File(configPath).writeAsBytes([3, 4]);
+      SharedPreferences.setMockInitialValues({
+        PiperTtsService.modelVersionKey: PiperTtsService.currentModelVersion,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _FakeAssetBundle({
+        modelAsset: Uint8List.fromList([9, 9]),
+        configAsset: Uint8List.fromList([8, 8]),
+      });
+
+      await PiperTtsService.syncModelAssets(
+        tempDir.path,
+        bundle: bundle,
+        prefs: prefs,
+      );
+
+      expect(await File(modelPath).readAsBytes(), [1, 2]);
+      expect(await File(configPath).readAsBytes(), [3, 4]);
+      expect(bundle.loadedKeys, isEmpty);
+    });
+
+    test('replaces both files atomically when model version is bumped',
+        () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      final configPath = p.join(tempDir.path, PiperTtsService.configFileName);
+      await File(modelPath).writeAsBytes([1]);
+      await File(configPath).writeAsBytes([1]);
+      SharedPreferences.setMockInitialValues({
+        PiperTtsService.modelVersionKey: 1,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final v2Model = Uint8List.fromList([2, 2, 2]);
+      final v2Config = Uint8List.fromList([3, 3, 3]);
+      final bundle = _FakeAssetBundle({
+        modelAsset: v2Model,
+        configAsset: v2Config,
+      });
+
+      await PiperTtsService.syncModelAssets(
+        tempDir.path,
+        bundle: bundle,
+        prefs: prefs,
+        version: 2,
+      );
+
+      expect(await File(modelPath).readAsBytes(), v2Model);
+      expect(await File(configPath).readAsBytes(), v2Config);
+      expect(await File('$modelPath.tmp').exists(), isFalse);
+      expect(await File('$configPath.tmp').exists(), isFalse);
+      expect(prefs.getInt(PiperTtsService.modelVersionKey), 2);
+    });
+
+    test('restores only a missing file when version is current', () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      final configPath = p.join(tempDir.path, PiperTtsService.configFileName);
+      await File(modelPath).writeAsBytes([1, 2, 3]);
+      SharedPreferences.setMockInitialValues({
+        PiperTtsService.modelVersionKey: PiperTtsService.currentModelVersion,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _FakeAssetBundle({
+        modelAsset: Uint8List.fromList([9, 9, 9]),
+        configAsset: Uint8List.fromList([4, 5, 6]),
+      });
+
+      await PiperTtsService.syncModelAssets(
+        tempDir.path,
+        bundle: bundle,
+        prefs: prefs,
+      );
+
+      expect(await File(modelPath).readAsBytes(), [1, 2, 3]);
+      expect(await File(configPath).readAsBytes(), [4, 5, 6]);
+      expect(bundle.loadedKeys, [configAsset]);
+    });
+
+    test('overwrites stale .tmp files from an interrupted prior write',
+        () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      final configPath = p.join(tempDir.path, PiperTtsService.configFileName);
+      await File('$modelPath.tmp').writeAsBytes([99]);
+      await File('$configPath.tmp').writeAsBytes([99]);
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _FakeAssetBundle({
+        modelAsset: Uint8List.fromList([7, 7]),
+        configAsset: Uint8List.fromList([8, 8]),
+      });
+
+      await PiperTtsService.syncModelAssets(
+        tempDir.path,
+        bundle: bundle,
+        prefs: prefs,
+      );
+
+      expect(await File(modelPath).readAsBytes(), [7, 7]);
+      expect(await File(configPath).readAsBytes(), [8, 8]);
+      expect(await File('$modelPath.tmp').exists(), isFalse);
+      expect(await File('$configPath.tmp').exists(), isFalse);
+      expect(
+        prefs.getInt(PiperTtsService.modelVersionKey),
+        PiperTtsService.currentModelVersion,
+      );
+    });
+
+    test('does not bump version when config copy fails mid-upgrade', () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      final configPath = p.join(tempDir.path, PiperTtsService.configFileName);
+      await File(modelPath).writeAsBytes([1]);
+      await File(configPath).writeAsBytes([1]);
+      SharedPreferences.setMockInitialValues({
+        PiperTtsService.modelVersionKey: 1,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _FakeAssetBundle(
+        {modelAsset: Uint8List.fromList([2])},
+        failingKeys: {configAsset},
+      );
+
+      await expectLater(
+        PiperTtsService.syncModelAssets(
+          tempDir.path,
+          bundle: bundle,
+          prefs: prefs,
+          version: 2,
+        ),
+        throwsStateError,
+      );
+
+      expect(await File('$configPath.tmp').exists(), isFalse);
+      expect(prefs.getInt(PiperTtsService.modelVersionKey), 1);
+    });
+
+    test('cleans up .tmp file and does not bump version when rename fails',
+        () async {
+      final modelPath = p.join(tempDir.path, PiperTtsService.modelFileName);
+      await Directory(modelPath).create();
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _FakeAssetBundle({
+        modelAsset: Uint8List.fromList([1, 2, 3]),
+        configAsset: Uint8List.fromList([4, 5, 6]),
+      });
+
+      await expectLater(
+        PiperTtsService.syncModelAssets(
+          tempDir.path,
+          bundle: bundle,
+          prefs: prefs,
+        ),
+        throwsA(isA<FileSystemException>()),
+      );
+
+      expect(await File('$modelPath.tmp').exists(), isFalse);
+      expect(prefs.getInt(PiperTtsService.modelVersionKey), isNull);
     });
   });
 }
