@@ -31,7 +31,9 @@ lib/
     repositories/  — WordsRepository (read-only queries)
   features/
     bookmarks/     — Home screen, bookmarks/recent lists, providers
+    onboarding/    — First-launch 4-page onboarding tutorial
     practice/      — Practice mode (flashcard quiz)
+    progress/      — Progress dashboard (stats + weekly activity)
     settings/      — Settings screen + reminder toggle
     word_breakdown/ — Word detail screen, phonics tiles, search bar
 ```
