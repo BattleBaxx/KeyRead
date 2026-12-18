@@ -6,7 +6,9 @@ import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
+import '../../data/database/user_database.dart';
 import 'bookmarks_provider.dart';
+import 'widgets/streak_badge.dart';
 import 'widgets/wotd_card.dart';
 
 /// Home & Bookmarks screen matching `docs/design/home_lookup/code.html`.
@@ -37,6 +39,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   void initState() {
     super.initState();
     _filter = widget.initialFilter;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recordOpen());
+  }
+
+  Future<void> _recordOpen() async {
+    try {
+      final db = await ref.read(userDatabaseProvider.future);
+      await db.recordAppOpen();
+      if (mounted) ref.invalidate(streakProvider);
+    } catch (_) {
+      // Ignore if database was closed while an unawaited _recordOpen was in flight.
+    }
   }
 
   void _openWord(String word) {
@@ -158,6 +171,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   }
 
   Widget _buildHeader() {
+    final streakAsync = ref.watch(streakProvider);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.gutterXs),
       child: Row(
@@ -181,6 +195,12 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
           Text(
             'KeyRead',
             style: AppTypography.headlineSm,
+          ),
+          const Spacer(),
+          streakAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, __) => const SizedBox.shrink(),
+            data: (streak) => StreakBadge(streak: streak),
           ),
         ],
       ),

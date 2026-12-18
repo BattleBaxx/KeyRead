@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/streak/streak_service.dart';
 import '../../core/wotd/wotd_service.dart';
 import '../../data/database/user_database.dart';
 import '../../data/models/word_entry.dart';
@@ -190,3 +191,12 @@ final wordSummariesProvider =
     return summaries;
   },
 );
+
+/// Resolves the current daily-open streak.
+///
+/// Returns 0 when no activity has been recorded yet.
+final streakProvider = FutureProvider<int>((ref) async {
+  final db = await ref.watch(userDatabaseProvider.future);
+  final dates = await db.getAllActivityDates();
+  return StreakService.computeStreak(dates, today: DateTime.now());
+});

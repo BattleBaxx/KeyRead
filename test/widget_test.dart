@@ -1,11 +1,39 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/theme/app_theme.dart';
+import 'package:keyread/data/database/user_database.dart';
 import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
 import 'package:keyread/features/bookmarks/bookmarks_provider.dart';
 import 'package:keyread/features/bookmarks/bookmarks_screen.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// Stub [UserDatabase] used in widget tests — all operations are no-ops so
+/// the real sqflite driver is never touched.
+class _StubUserDatabase extends UserDatabase {
+  @override
+  Future<void> recordAppOpen() async {}
+
+  @override
+  Future<Set<String>> getAllActivityDates() async => {};
+
+  @override
+  Future<List<String>> getBookmarks() async => [];
+
+  @override
+  Future<List<String>> getRecentHistory({int limit = 20}) async => [];
+
+  @override
+  Future<bool> toggleBookmark(String word) async => false;
+
+  @override
+  Future<void> recordHistory(String word) async {}
+}
+
+class _StubUserDatabaseNotifier extends UserDatabaseNotifier {
+  @override
+  Future<UserDatabase> build() async => _StubUserDatabase();
+}
 
 void main() {
   testWidgets('KeyReadApp shell renders Home & Bookmarks screen',
@@ -13,6 +41,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          userDatabaseProvider.overrideWith(_StubUserDatabaseNotifier.new),
+          streakProvider.overrideWith((ref) async => 0),
           wordSummariesProvider.overrideWith((ref, filter) async {
             return [
               buildWordSummary(
