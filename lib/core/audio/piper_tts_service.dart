@@ -279,6 +279,7 @@ class PiperTtsService {
         _replySubscription = null;
         _replyPort?.close();
         _replyPort = null;
+        _readyCompleter = null;
         throw TimeoutException(
           'Piper synthesis isolate did not start',
           _workerStartTimeout,
@@ -400,7 +401,7 @@ class PiperTtsService {
     // it has finished playing (guarded so a newer utterance is not cleared).
     final clearAtMs = clipDuration.inMilliseconds + _playbackTailMs;
     Future<void>.delayed(Duration(milliseconds: clearAtMs), () {
-      if (_generation == generation) {
+      if (!_disposed && _generation == generation) {
         _setPlayback(activeId: null, isSpeaking: false);
       }
     });
@@ -421,6 +422,7 @@ class PiperTtsService {
 
   /// Releases the background synthesis isolate and audio resources.
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _generation++;
     for (final completer in _pendingSyntheses.values) {
