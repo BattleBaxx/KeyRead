@@ -100,6 +100,14 @@ class _StubWordsRepository implements WordsRepository {
   Future<List<WordEntry>> getRandomTrickyWords(int count) async => const [];
 
   @override
+  Future<List<List<WordEntry>>> getHeteronymGroups({int limit = 40}) async =>
+      const [];
+
+  @override
+  Future<List<List<WordEntry>>> getHomophoneGroups({int limit = 40}) async =>
+      const [];
+
+  @override
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async =>
       const [];
 }

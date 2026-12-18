@@ -54,6 +54,14 @@ class _FakeWordsRepository implements WordsRepository {
   Future<List<WordEntry>> getHomophonesByIpa(String fullIpa) async => const [];
 
   @override
+  Future<List<List<WordEntry>>> getHeteronymGroups({int limit = 40}) async =>
+      const [];
+
+  @override
+  Future<List<List<WordEntry>>> getHomophoneGroups({int limit = 40}) async =>
+      const [];
+
+  @override
   Future<int> getFilteredWordCount() async => filteredWords.length;
 
   @override
