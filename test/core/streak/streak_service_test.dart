@@ -46,5 +46,18 @@ void main() {
         0,
       );
     });
+
+    test('future date in set does not break streak — only today and future date present', () {
+      // dates: today (2026-01-10) + future date (2026-01-15)
+      // since we only walk backward, the future date is never visited
+      final dates = {
+        '2026-01-10',
+        '2026-01-15',
+      };
+      expect(
+        StreakService.computeStreak(dates, today: DateTime(2026, 1, 10)),
+        1,
+      );
+    });
   });
 }

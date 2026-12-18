@@ -3,7 +3,7 @@ class StreakService {
   StreakService._();
 
   /// Returns the number of consecutive days ending at [today] that appear
-  /// in [dates].
+  /// in [dates]. The time component of [today] is ignored.
   ///
   /// [dates] must contain YYYY-MM-DD strings in local time.
   /// Returns 0 if [dates] is empty or if [today] is not in [dates].
@@ -18,6 +18,7 @@ class StreakService {
     return streak;
   }
 
+  /// Formats [date] to YYYY-MM-DD string; zero-padding is required for string-based set lookup reliability.
   static String _dateKey(DateTime date) {
     final m = date.month.toString().padLeft(2, '0');
     final d = date.day.toString().padLeft(2, '0');
