@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/wotd/wotd_service.dart';
 import '../../data/database/user_database.dart';
 import '../../data/models/word_entry.dart';
 import '../../data/repositories/words_repository.dart';
@@ -148,6 +150,15 @@ WordListSummary buildWordSummary(
     isSaved: isSaved,
   );
 }
+
+/// Resolves today's Word of the Day entry.
+///
+/// Returns `null` if the database is empty or the selection fails.
+final wotdProvider = FutureProvider<WordEntry?>((ref) async {
+  final repository = await ref.watch(wordsRepositoryProvider.future);
+  final prefs = await SharedPreferences.getInstance();
+  return WotdService(repository, prefs).getWordOfTheDay();
+});
 
 /// Resolves [WordListSummary] cards for the Home & Bookmarks list.
 final wordSummariesProvider =
