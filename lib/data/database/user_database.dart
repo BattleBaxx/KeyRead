@@ -164,6 +164,18 @@ class UserDatabase {
     return rows.map((row) => row['date'] as String).toSet();
   }
 
+  /// Removes all entries from the history table.
+  Future<void> clearHistory() async {
+    final db = await open();
+    await db.delete(historyTable);
+  }
+
+  /// Removes all entries from the bookmarks table.
+  Future<void> clearBookmarks() async {
+    final db = await open();
+    await db.delete(bookmarksTable);
+  }
+
   static String _todayKey() {
     final now = DateTime.now();
     final m = now.month.toString().padLeft(2, '0');
