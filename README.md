@@ -92,7 +92,7 @@ On first launch the app atomically copies the database and voice model out of it
 4. Switch pronunciations with the segmented toggle when a word has more than one.
 5. The meaning card at the bottom carries a plain-language definition you can hear.
 6. The bookmark button files the word under Saved; everything you open lands in Recent.
-7. Tap **Practice** on the home screen for a quick 10-card flashcard quiz, or enable daily reminders in Settings.
+7. Tap **Practice** on the home screen for a quick 10-card flashcard quiz, check the **Progress** dashboard icon in the header for stats and weekly activity, or enable daily reminders and replay the onboarding tutorial in Settings.
 
 ## The dictionary
 
@@ -122,9 +122,10 @@ flowchart LR
 | `lib/core/notifications` | Daily local reminder scheduling and settings state. |
 | `lib/core/streak` | Pure daily-open streak computation. |
 | `lib/core/theme` | Colors, typography and keycap styles. |
+| `lib/core/widgets` | Shared UI components such as `KeycapButton`. |
 | `lib/core/wotd` | Word of the Day selection and caching. |
 | `lib/data` | SQLite databases, repositories and immutable models. |
-| `lib/features` | The screens: home & bookmarks, word breakdown, practice flashcards, and settings. |
+| `lib/features` | The screens: home & bookmarks, onboarding tutorial, word breakdown, practice flashcards, progress dashboard, and settings. |
 
 ## Development
 
