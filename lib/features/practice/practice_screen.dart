@@ -189,14 +189,18 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.lightSurface,
+        backgroundColor: palette.surface,
         elevation: 0,
-        title: Text('Practice', style: AppTypography.titleMd),
+        title: Text(
+          'Practice',
+          style: AppTypography.titleMd.copyWith(color: palette.onSurface),
+        ),
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.lightOnSurface),
+          icon: Icon(Icons.close, color: palette.onSurface),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -214,7 +218,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                 children: [
                   _buildDeckSelector(),
                   const SizedBox(height: AppSpacing.gutterMd),
-                  Expanded(child: _buildBody()),
+                  Expanded(child: _buildBody(palette)),
                 ],
               ),
             ),
@@ -242,26 +246,26 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(AppPalette palette) {
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.cobaltElectric),
+      return Center(
+        child: CircularProgressIndicator(color: palette.cobalt),
       );
     }
 
     final session = _session;
     if (session == null) {
-      return _buildError(isError: _loadError);
+      return _buildError(palette, isError: _loadError);
     }
 
     if (session.isComplete) {
-      return _buildSummary(session);
+      return _buildSummary(palette, session);
     }
 
-    return _buildPracticing(session);
+    return _buildPracticing(palette, session);
   }
 
-  Widget _buildPracticing(PracticeSession session) {
+  Widget _buildPracticing(AppPalette palette, PracticeSession session) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -270,15 +274,15 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
             Text(
               '${session.cardNumber} / ${session.totalCards}',
               style: AppTypography.labelSm.copyWith(
-                color: AppColors.lightOnSurfaceVariant,
+                color: palette.onSurfaceVariant,
               ),
             ),
             const SizedBox(width: AppSpacing.gutterSm),
             Expanded(
               child: LinearProgressIndicator(
                 value: (session.cardNumber - 1) / session.totalCards,
-                backgroundColor: AppColors.lightSurfaceContainer,
-                color: AppColors.cobaltElectric,
+                backgroundColor: palette.surfaceContainer,
+                color: palette.cobalt,
                 minHeight: 4,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
               ),
@@ -299,7 +303,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     );
   }
 
-  Widget _buildSummary(PracticeSession session) {
+  Widget _buildSummary(AppPalette palette, PracticeSession session) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -307,6 +311,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         Text(
           '${session.gotItCount} / ${session.totalCards}',
           style: AppTypography.headlineSm.copyWith(
+            color: palette.onSurface,
             fontWeight: FontWeight.w800,
           ),
           textAlign: TextAlign.center,
@@ -315,7 +320,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         Text(
           'words you got right',
           style: AppTypography.bodyMd.copyWith(
-            color: AppColors.lightOnSurfaceVariant,
+            color: palette.onSurfaceVariant,
           ),
           textAlign: TextAlign.center,
         ),
@@ -328,9 +333,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
             for (final gotIt in session.results)
               Icon(
                 gotIt ? Icons.check_circle : Icons.cancel,
-                color: gotIt
-                    ? AppColors.cobaltElectric
-                    : AppColors.lightOnSurfaceVariant,
+                color: gotIt ? palette.cobalt : palette.onSurfaceVariant,
                 size: 28,
               ),
           ],
@@ -348,7 +351,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           child: Text(
             'Done',
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.lightOnPrimary,
+              color: palette.onPrimary,
             ),
           ),
         ),
@@ -356,7 +359,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     );
   }
 
-  Widget _buildError({bool isError = false}) {
+  Widget _buildError(AppPalette palette, {bool isError = false}) {
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -365,7 +368,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           isError
               ? 'Could not load practice words'
               : _deckEmptyMessage(_deck),
-          style: AppTypography.titleMd,
+          style: AppTypography.titleMd.copyWith(
+            color: palette.onSurface,
+          ),
           textAlign: TextAlign.center,
         ),
         if (isError) ...[
@@ -373,7 +378,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           Text(
             'Please try again later.',
             style: AppTypography.bodyMd.copyWith(
-              color: AppColors.lightOnSurfaceVariant,
+              color: palette.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),
@@ -391,7 +396,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           child: Text(
             'Done',
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.lightOnPrimary,
+              color: palette.onPrimary,
             ),
           ),
         ),
@@ -413,6 +418,7 @@ class _DeckChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final label = _deckLabel(deck);
     return Semantics(
       button: true,
@@ -435,22 +441,18 @@ class _DeckChip extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: selected
-                    ? AppColors.cobaltElectric
-                    : AppColors.lightSurfaceContainerLowest,
+                    ? palette.cobalt
+                    : palette.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
                 border: Border.all(
-                  color: selected
-                      ? AppColors.cobaltLip
-                      : AppColors.lightOutlineVariant,
+                  color: selected ? palette.cobaltLip : palette.outlineVariant,
                   width: 2,
                 ),
               ),
               child: Text(
                 label,
                 style: AppTypography.labelSm.copyWith(
-                  color: selected
-                      ? AppColors.lightOnPrimary
-                      : AppColors.lightOnSurface,
+                  color: selected ? palette.onPrimary : palette.onSurface,
                 ),
               ),
             ),

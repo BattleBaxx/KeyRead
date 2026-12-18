@@ -14,6 +14,7 @@ class StreakBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (streak == 0) return const SizedBox.shrink();
+    final palette = context.palette;
     final label = streak == 1 ? '1 day streak' : '$streak day streak';
     return Semantics(
       label: label,
@@ -24,7 +25,7 @@ class StreakBadge extends StatelessWidget {
           vertical: AppSpacing.gutterXs,
         ),
         decoration: BoxDecoration(
-          color: AppColors.coralTint,
+          color: palette.coralTint,
           borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
         ),
         child: Row(
@@ -36,7 +37,7 @@ class StreakBadge extends StatelessWidget {
             Text(
               '$streak',
               style: AppTypography.labelSm.copyWith(
-                color: AppColors.lightOnSecondaryContainer,
+                color: palette.onSecondaryContainer,
                 fontWeight: FontWeight.w700,
               ),
             ),

@@ -92,10 +92,11 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final summariesAsync = ref.watch(wordSummariesProvider(_filter));
 
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       bottomNavigationBar: const AdBanner(),
       body: SafeArea(
         child: Center(
@@ -110,7 +111,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // Minimal Top Header
-                  _buildHeader(),
+                  _buildHeader(palette),
                   const SizedBox(height: AppSpacing.section),
 
                   // Prominent Search Bar
@@ -121,26 +122,28 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                   _buildWotdCard(),
 
                   // Tappable Word List Header with Recent | Saved Toggle
-                  _buildListHeader(),
+                  _buildListHeader(palette),
                   const SizedBox(height: AppSpacing.gutterMd),
 
                   // Word List Cards
                   Expanded(
                     child: summariesAsync.when(
-                      loading: () => const Center(
+                      loading: () => Center(
                         child: CircularProgressIndicator(
-                          color: AppColors.cobaltElectric,
+                          color: palette.cobalt,
                         ),
                       ),
                       error: (err, _) => Center(
                         child: Text(
                           'Could not load words.',
-                          style: AppTypography.bodyMd,
+                          style: AppTypography.bodyMd.copyWith(
+                            color: palette.onSurface,
+                          ),
                         ),
                       ),
                       data: (summaries) {
                         if (summaries.isEmpty) {
-                          return _buildEmptyState();
+                          return _buildEmptyState(palette);
                         }
                         return ListView.separated(
                           key: const Key('word_list_cards'),
@@ -196,7 +199,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(AppPalette palette) {
     final streakAsync = ref.watch(streakProvider);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.gutterXs),
@@ -206,13 +209,16 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             width: 36,
             height: 36,
             decoration: KeycapStyle.cobalt(
+              backgroundColor: palette.cobalt,
+              borderColor: palette.cobaltLip,
+              lipColor: palette.cobaltLip,
               borderRadius: AppSpacing.radiusSm,
             ),
             alignment: Alignment.center,
             child: Text(
               'K',
               style: AppTypography.titleMd.copyWith(
-                color: AppColors.lightOnPrimary,
+                color: palette.onPrimary,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -220,7 +226,9 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
           const SizedBox(width: AppSpacing.gutterSm),
           Text(
             'KeyRead',
-            style: AppTypography.headlineSm,
+            style: AppTypography.headlineSm.copyWith(
+              color: palette.onSurface,
+            ),
           ),
           const Spacer(),
           streakAsync.when(
@@ -233,7 +241,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             key: const Key('progress_button'),
             tooltip: 'Progress',
             icon: const Icon(Icons.bar_chart),
-            color: AppColors.lightOnSurfaceVariant,
+            color: palette.onSurfaceVariant,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const ProgressScreen(),
@@ -244,7 +252,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             key: const Key('settings_button'),
             tooltip: 'Settings',
             icon: const Icon(Icons.settings),
-            color: AppColors.lightOnSurfaceVariant,
+            color: palette.onSurfaceVariant,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const SettingsScreen(),
@@ -256,7 +264,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
-  Widget _buildListHeader() {
+  Widget _buildListHeader(AppPalette palette) {
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -267,7 +275,10 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterXs),
           child: Text(
             'WORDS',
-            style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+            style: AppTypography.labelSm.copyWith(
+              color: palette.onSurfaceVariant,
+              letterSpacing: 0.8,
+            ),
           ),
         ),
         Wrap(
@@ -278,10 +289,10 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             Container(
               padding: const EdgeInsets.all(AppSpacing.gutterXs),
               decoration: BoxDecoration(
-                color: AppColors.lightSurfaceContainer,
+                color: palette.surfaceContainer,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
                 border: Border.all(
-                  color: AppColors.lightOutlineVariant,
+                  color: palette.outlineVariant,
                   width: 2,
                 ),
               ),
@@ -290,6 +301,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                 children: [
                   _buildFilterTab(
                     key: const Key('tab_recent'),
+                    palette: palette,
                     label: 'Recent',
                     selected: _filter == WordListFilter.recent,
                     onTap: () => setState(() => _filter = WordListFilter.recent),
@@ -297,6 +309,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                   const SizedBox(width: AppSpacing.gutterXs),
                   _buildFilterTab(
                     key: const Key('tab_saved'),
+                    palette: palette,
                     label: 'Saved',
                     selected: _filter == WordListFilter.saved,
                     onTap: () => setState(() => _filter = WordListFilter.saved),
@@ -304,8 +317,8 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                 ],
               ),
             ),
-            _buildPracticePill(),
-            _buildPatternsPill(),
+            _buildPracticePill(palette),
+            _buildPatternsPill(palette),
           ],
         ),
       ],
@@ -314,6 +327,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
 
   Widget _buildFilterTab({
     required Key key,
+    required AppPalette palette,
     required String label,
     required bool selected,
     required VoidCallback onTap,
@@ -334,15 +348,13 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             vertical: AppSpacing.gutterXs,
           ),
           decoration: BoxDecoration(
-            color: selected ? AppColors.cobaltElectric : Colors.transparent,
+            color: selected ? palette.cobalt : Colors.transparent,
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
           ),
           child: Text(
             label,
             style: AppTypography.labelSm.copyWith(
-              color: selected
-                  ? AppColors.lightOnPrimary
-                  : AppColors.lightOnSurfaceVariant,
+              color: selected ? palette.onPrimary : palette.onSurfaceVariant,
             ),
           ),
         ),
@@ -350,7 +362,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
-  Widget _buildPracticePill() {
+  Widget _buildPracticePill(AppPalette palette) {
     return Semantics(
       button: true,
       label: 'Start practice',
@@ -366,13 +378,13 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             vertical: AppSpacing.gutterXs,
           ),
           decoration: BoxDecoration(
-            color: AppColors.cobaltElectric,
+            color: palette.cobalt,
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
           ),
           child: Text(
             '▶ Practice',
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.lightOnPrimary,
+              color: palette.onPrimary,
             ),
           ),
         ),
@@ -380,7 +392,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
-  Widget _buildPatternsPill() {
+  Widget _buildPatternsPill(AppPalette palette) {
     return Semantics(
       button: true,
       label: 'Browse phonics patterns',
@@ -395,17 +407,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             vertical: AppSpacing.gutterXs,
           ),
           decoration: BoxDecoration(
-            color: AppColors.lightSurfaceContainerLowest,
+            color: palette.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
             border: Border.all(
-              color: AppColors.cobaltElectric,
+              color: palette.cobalt,
               width: 1.5,
             ),
           ),
           child: Text(
             'Patterns',
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.cobaltElectric,
+              color: palette.cobalt,
             ),
           ),
         ),
@@ -429,7 +441,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(AppPalette palette) {
     final isSavedTab = _filter == WordListFilter.saved;
     return Center(
       key: const Key('bookmarks_empty_state'),
@@ -441,12 +453,14 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             Icon(
               isSavedTab ? Icons.bookmark_border : Icons.history,
               size: 36,
-              color: AppColors.lightOnSurfaceVariant,
+              color: palette.onSurfaceVariant,
             ),
             const SizedBox(height: AppSpacing.gutterSm),
             Text(
               isSavedTab ? 'No saved words yet' : 'No recent words yet',
-              style: AppTypography.titleMd,
+              style: AppTypography.titleMd.copyWith(
+                color: palette.onSurface,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.gutterXs),
@@ -455,7 +469,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                   ? 'Tap the bookmark icon on any word to save it here for quick practice.'
                   : 'Look up a word above to see it here.',
               style: AppTypography.bodyMd.copyWith(
-                color: AppColors.lightOnSurfaceVariant,
+                color: palette.onSurfaceVariant,
               ),
               textAlign: TextAlign.center,
             ),
@@ -477,12 +491,13 @@ class _WordSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Material(
-      color: AppColors.lightSurfaceContainerLowest,
+      color: palette.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(
-          color: AppColors.lightSurfaceContainer,
+        side: BorderSide(
+          color: palette.surfaceContainer,
           width: 2,
         ),
       ),
@@ -504,12 +519,16 @@ class _WordSummaryCard extends StatelessWidget {
                   children: [
                     Text(
                       summary.word,
-                      style: AppTypography.titleLg,
+                      style: AppTypography.titleLg.copyWith(
+                        color: palette.onSurface,
+                      ),
                     ),
                     const SizedBox(height: AppSpacing.gutterXs),
                     Text(
                       summary.chunksPreview,
-                      style: AppTypography.labelSm,
+                      style: AppTypography.labelSm.copyWith(
+                        color: palette.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -524,14 +543,14 @@ class _WordSummaryCard extends StatelessWidget {
                         vertical: AppSpacing.gutterXs,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.lightPrimaryContainer,
+                        color: palette.primaryContainer,
                         borderRadius:
                             BorderRadius.circular(AppSpacing.radiusFull),
                       ),
                       child: Text(
                         '${summary.pronunciationCount} sounds',
                         style: AppTypography.labelSm.copyWith(
-                          color: AppColors.lightOnPrimaryContainer,
+                          color: palette.onPrimaryContainer,
                         ),
                       ),
                     )
@@ -542,21 +561,21 @@ class _WordSummaryCard extends StatelessWidget {
                         vertical: AppSpacing.gutterXs,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.coralTint,
+                        color: palette.coralTint,
                         borderRadius:
                             BorderRadius.circular(AppSpacing.radiusFull),
                       ),
                       child: Text(
                         'Tricky',
                         style: AppTypography.labelSm.copyWith(
-                          color: AppColors.lightOnSecondaryContainer,
+                          color: palette.onSecondaryContainer,
                         ),
                       ),
                     ),
                   const SizedBox(width: AppSpacing.gutterSm),
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
-                    color: AppColors.cobaltElectric,
+                    color: palette.cobalt,
                     size: 22,
                   ),
                 ],

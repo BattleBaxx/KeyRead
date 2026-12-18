@@ -25,11 +25,12 @@ class WotdCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Material(
-      color: AppColors.lightSurfaceContainerLowest,
+      color: palette.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
+        side: BorderSide(color: palette.cobalt, width: 2),
       ),
       child: InkWell(
         key: const Key('wotd_card'),
@@ -44,13 +45,18 @@ class WotdCard extends StatelessWidget {
               Text(
                 '✦ WORD OF THE DAY',
                 style: AppTypography.labelSm.copyWith(
-                  color: AppColors.cobaltElectric,
+                  color: palette.cobalt,
                   letterSpacing: 1.0,
                 ),
               ),
               const SizedBox(height: AppSpacing.gutterXs),
               // Word title
-              Text(entry.word, style: AppTypography.headlineSm),
+              Text(
+                entry.word,
+                style: AppTypography.headlineSm.copyWith(
+                  color: palette.onSurface,
+                ),
+              ),
               const SizedBox(height: AppSpacing.gutterSm),
               // Read-only phonics tiles
               Wrap(
@@ -65,8 +71,8 @@ class WotdCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.gutterSm),
-              const Divider(
-                color: AppColors.lightSurfaceContainer,
+              Divider(
+                color: palette.surfaceContainer,
                 thickness: 1,
                 height: 1,
               ),
@@ -78,7 +84,7 @@ class WotdCard extends StatelessWidget {
                     child: Text(
                       entry.simpleMeaning,
                       style: AppTypography.bodyMd.copyWith(
-                        color: AppColors.lightOnSurfaceVariant,
+                        color: palette.onSurfaceVariant,
                         fontStyle: FontStyle.italic,
                       ),
                       maxLines: 1,
@@ -93,9 +99,9 @@ class WotdCard extends StatelessWidget {
                     height: 40,
                     semanticLabel: 'Play ${entry.word}',
                     onTap: onPlay,
-                    child: const Icon(
+                    child: Icon(
                       Icons.volume_up,
-                      color: AppColors.lightOnPrimary,
+                      color: palette.onPrimary,
                       size: 20,
                     ),
                   ),

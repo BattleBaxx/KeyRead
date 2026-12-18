@@ -310,13 +310,14 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final entriesAsync = ref.watch(wordEntriesProvider(widget.word));
     final bookmarksAsync = ref.watch(bookmarksProvider);
     final isBookmarked =
         bookmarksAsync.value?.isBookmarked(widget.word) ?? false;
 
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       resizeToAvoidBottomInset: false,
       bottomNavigationBar: const AdBanner(),
       body: SafeArea(
@@ -329,20 +330,22 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                 vertical: AppSpacing.gutterLg,
               ),
               child: entriesAsync.when(
-                loading: () => const Center(
+                loading: () => Center(
                   child: CircularProgressIndicator(
-                    color: AppColors.cobaltElectric,
+                    color: palette.cobalt,
                   ),
                 ),
                 error: (err, _) => Center(
                   child: Text(
                     'Could not load "${widget.word}".',
-                    style: AppTypography.bodyLg,
+                    style: AppTypography.bodyLg.copyWith(
+                      color: palette.onSurface,
+                    ),
                   ),
                 ),
                 data: (entries) {
                   if (entries.isEmpty) {
-                    return _buildNotFoundState();
+                    return _buildNotFoundState(palette);
                   }
 
                   _scheduleRecordHistoryIfNeeded(widget.word);
@@ -358,7 +361,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Compact Top Bar
-                      _buildTopBar(isBookmarked: isBookmarked),
+                      _buildTopBar(palette, isBookmarked: isBookmarked),
                       if (_isSearchExpanded) ...[
                         const SizedBox(height: AppSpacing.gutterMd),
                         InstantSearchBar(
@@ -370,12 +373,12 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                       const SizedBox(height: AppSpacing.gutterMd),
 
                       // Word Header + Audio Controls
-                      _buildWordHeader(currentEntry),
+                      _buildWordHeader(palette, currentEntry),
 
                       // Heteronym Switcher (shown ONLY when > 1 entry)
                       if (entries.length > 1) ...[
                         const SizedBox(height: AppSpacing.gutterMd),
-                        _buildHeteronymSwitcher(entries, safeIndex),
+                        _buildHeteronymSwitcher(palette, entries, safeIndex),
                       ],
 
                       const SizedBox(height: AppSpacing.gutterLg),
@@ -393,6 +396,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                               child: Text(
                                 'TAP EACH PART TO HEAR IT',
                                 style: AppTypography.labelSm.copyWith(
+                                  color: palette.onSurfaceVariant,
                                   letterSpacing: 0.8,
                                 ),
                               ),
@@ -407,6 +411,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                             if (activeTipChunk != null) ...[
                               const SizedBox(height: AppSpacing.gutterMd),
                               _buildPhonicsTipStrip(
+                                palette,
                                 currentEntry,
                                 activeTipChunk,
                               ),
@@ -418,10 +423,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                       const SizedBox(height: AppSpacing.gutterMd),
 
                       // Homophones strip (hidden when loading, error, or empty)
-                      _buildHomophonesStrip(currentEntry),
+                      _buildHomophonesStrip(palette, currentEntry),
 
                       // Bottom Anchored Simple Meaning Card
-                      _buildMeaningCard(currentEntry),
+                      _buildMeaningCard(palette, currentEntry),
                     ],
                   );
                 },
@@ -433,7 +438,8 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildTopBar({
+  Widget _buildTopBar(
+    AppPalette palette, {
     required bool isBookmarked,
     bool showBookmark = true,
   }) {
@@ -447,10 +453,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
           width: 44,
           height: 44,
           onTap: _handleBackOrHome,
-          child: const Icon(
+          child: Icon(
             Icons.arrow_back,
             size: 20,
-            color: AppColors.lightOnSurface,
+            color: palette.onSurface,
           ),
         ),
         Row(
@@ -465,11 +471,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                 width: 44,
                 height: 44,
                 backgroundColor: isBookmarked
-                    ? AppColors.lightPrimaryContainer
-                    : AppColors.lightSurfaceContainerLowest,
-                borderColor: isBookmarked
-                    ? AppColors.cobaltElectric
-                    : AppColors.lightOutlineVariant,
+                    ? palette.primaryContainer
+                    : palette.surfaceContainerLowest,
+                borderColor:
+                    isBookmarked ? palette.cobalt : palette.outlineVariant,
                 onTap: () {
                   ref
                       .read(bookmarksProvider.notifier)
@@ -479,8 +484,8 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                   isBookmarked ? Icons.bookmark : Icons.bookmark_border,
                   size: 20,
                   color: isBookmarked
-                      ? AppColors.lightOnPrimaryContainer
-                      : AppColors.lightOnSurface,
+                      ? palette.onPrimaryContainer
+                      : palette.onSurface,
                 ),
               ),
               const SizedBox(width: AppSpacing.gutterSm),
@@ -498,7 +503,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
               child: Icon(
                 _isSearchExpanded ? Icons.close : Icons.search,
                 size: 20,
-                color: AppColors.lightOnSurface,
+                color: palette.onSurface,
               ),
             ),
           ],
@@ -507,7 +512,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildWordHeader(WordEntry entry) {
+  Widget _buildWordHeader(AppPalette palette, WordEntry entry) {
     final ttsAsync = ref.watch(piperTtsServiceProvider);
     final tts = ttsAsync.value;
     if (tts != null) _ttsService = tts;
@@ -540,16 +545,16 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                     isPlayingFullWord ? Icons.graphic_eq : Icons.volume_up,
                     size: 20,
                     color: isPlayingFullWord
-                        ? AppColors.lightOnTertiary
-                        : AppColors.lightOnPrimary,
+                        ? palette.onTertiary
+                        : palette.onPrimary,
                   ),
                   const SizedBox(width: AppSpacing.gutterSm),
                   Text(
                     isPlayingFullWord ? 'Playing' : 'Play',
                     style: AppTypography.labelLg.copyWith(
                       color: isPlayingFullWord
-                          ? AppColors.lightOnTertiary
-                          : AppColors.lightOnPrimary,
+                          ? palette.onTertiary
+                          : palette.onPrimary,
                     ),
                   ),
                 ],
@@ -573,17 +578,13 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                 Icon(
                   Icons.speed,
                   size: 18,
-                  color: _slowMode
-                      ? AppColors.lightOnTertiary
-                      : AppColors.lightOnSurface,
+                  color: _slowMode ? palette.onTertiary : palette.onSurface,
                 ),
                 const SizedBox(width: AppSpacing.gutterXs),
                 Text(
                   '0.75x Slow',
                   style: AppTypography.labelLg.copyWith(
-                    color: _slowMode
-                        ? AppColors.lightOnTertiary
-                        : AppColors.lightOnSurface,
+                    color: _slowMode ? palette.onTertiary : palette.onSurface,
                   ),
                 ),
               ],
@@ -599,7 +600,9 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
         Text(
           entry.word,
           key: const Key('word_title_text'),
-          style: AppTypography.displayLgMobile,
+          style: AppTypography.displayLgMobile.copyWith(
+            color: palette.onSurface,
+          ),
         ),
         const SizedBox(height: AppSpacing.gutterMd),
         if (playbackListenable != null)
@@ -613,7 +616,11 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildHeteronymSwitcher(List<WordEntry> entries, int activeIndex) {
+  Widget _buildHeteronymSwitcher(
+    AppPalette palette,
+    List<WordEntry> entries,
+    int activeIndex,
+  ) {
     return SingleChildScrollView(
       key: const Key('heteronym_switcher'),
       scrollDirection: Axis.horizontal,
@@ -622,6 +629,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) const SizedBox(width: AppSpacing.gutterSm),
             _buildHeteronymPill(
+              palette: palette,
               index: i,
               label: entries[i].heteronymLabel ?? 'Pronunciation ${i + 1}',
               isSelected: i == activeIndex,
@@ -633,6 +641,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
   }
 
   Widget _buildHeteronymPill({
+    required AppPalette palette,
     required int index,
     required String label,
     required bool isSelected,
@@ -661,23 +670,18 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
             vertical: AppSpacing.gutterSm,
           ),
           decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.cobaltElectric
-                : AppColors.lightSurfaceContainerLowest,
+            color:
+                isSelected ? palette.cobalt : palette.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
             border: Border.all(
-              color: isSelected
-                  ? AppColors.cobaltLip
-                  : AppColors.lightOutlineVariant,
+              color: isSelected ? palette.cobaltLip : palette.outlineVariant,
               width: 2,
             ),
           ),
           child: Text(
             label,
             style: AppTypography.labelSm.copyWith(
-              color: isSelected
-                  ? AppColors.lightOnPrimary
-                  : AppColors.lightOnSurfaceVariant,
+              color: isSelected ? palette.onPrimary : palette.onSurfaceVariant,
             ),
           ),
         ),
@@ -754,7 +758,11 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildPhonicsTipStrip(WordEntry entry, PhonicsChunk chunk) {
+  Widget _buildPhonicsTipStrip(
+    AppPalette palette,
+    WordEntry entry,
+    PhonicsChunk chunk,
+  ) {
     final tip = chunk.tip ?? '';
     final tipIpa = chunk.tipIpa;
 
@@ -762,15 +770,15 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
       key: const Key('phonics_tip_strip'),
       padding: const EdgeInsets.all(AppSpacing.gutterMd),
       decoration: BoxDecoration(
-        color: AppColors.coralTint,
+        color: palette.coralTint,
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        border: Border.all(color: AppColors.coralBright, width: 2),
+        border: Border.all(color: palette.coral, width: 2),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.lightbulb,
-            color: AppColors.lightSecondary,
+            color: palette.secondary,
             size: 22,
           ),
           const SizedBox(width: AppSpacing.gutterMd),
@@ -782,7 +790,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                 Text(
                   'TRICKY SPELLING',
                   style: AppTypography.labelSm.copyWith(
-                    color: AppColors.lightSecondary,
+                    color: palette.secondary,
                     letterSpacing: 0.8,
                   ),
                 ),
@@ -790,7 +798,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                   tip,
                   key: const Key('phonics_tip_text'),
                   style: AppTypography.titleMd.copyWith(
-                    color: AppColors.lightOnSecondaryContainer,
+                    color: palette.onSecondaryContainer,
                   ),
                 ),
               ],
@@ -808,9 +816,9 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                 tipIpa,
                 activeId: _tipActiveId(entry, chunk),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.volume_up,
-                color: AppColors.lightOnSecondary,
+                color: palette.onSecondary,
                 size: 20,
               ),
             ),
@@ -820,7 +828,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildHomophonesStrip(WordEntry entry) {
+  Widget _buildHomophonesStrip(AppPalette palette, WordEntry entry) {
     final homophonesAsync = ref.watch(
       homophonesProvider((word: entry.word, fullIpa: entry.fullIpa)),
     );
@@ -838,7 +846,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
             children: [
               Text(
                 'SOUNDS LIKE',
-                style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+                style: AppTypography.labelSm.copyWith(
+                  color: palette.onSurfaceVariant,
+                  letterSpacing: 0.8,
+                ),
               ),
               const SizedBox(width: AppSpacing.gutterSm),
               Expanded(
@@ -848,7 +859,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                     children: [
                       for (var i = 0; i < homophones.length; i++) ...[
                         if (i > 0) const SizedBox(width: AppSpacing.gutterSm),
-                        _buildHomophoneChip(homophones[i]),
+                        _buildHomophoneChip(palette, homophones[i]),
                       ],
                     ],
                   ),
@@ -861,7 +872,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildHomophoneChip(WordEntry entry) {
+  Widget _buildHomophoneChip(AppPalette palette, WordEntry entry) {
     return Semantics(
       button: true,
       label: 'Sounds like ${entry.word}',
@@ -876,17 +887,17 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
             vertical: AppSpacing.gutterSm,
           ),
           decoration: BoxDecoration(
-            color: AppColors.lightSurfaceContainerLowest,
+            color: palette.surfaceContainerLowest,
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
             border: Border.all(
-              color: AppColors.lightOutlineVariant,
+              color: palette.outlineVariant,
               width: 2,
             ),
           ),
           child: Text(
             entry.word,
             style: AppTypography.labelSm.copyWith(
-              color: AppColors.cobaltElectric,
+              color: palette.cobalt,
             ),
           ),
         ),
@@ -894,12 +905,12 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildMeaningCard(WordEntry entry) {
+  Widget _buildMeaningCard(AppPalette palette, WordEntry entry) {
     return Container(
       key: const Key('meaning_card'),
       padding: const EdgeInsets.all(AppSpacing.gutterLg),
       decoration: BoxDecoration(
-        color: AppColors.lightSurfaceContainer,
+        color: palette.surfaceContainer,
         borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
       ),
       child: Row(
@@ -911,13 +922,18 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
               children: [
                 Text(
                   'MEANING',
-                  style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+                  style: AppTypography.labelSm.copyWith(
+                    color: palette.onSurfaceVariant,
+                    letterSpacing: 0.8,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.gutterXs),
                 Text(
                   entry.simpleMeaning,
                   key: const Key('meaning_text'),
-                  style: AppTypography.bodyMd,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: palette.onSurface,
+                  ),
                 ),
               ],
             ),
@@ -933,9 +949,9 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
               entry.meaningIpa,
               activeId: _meaningActiveId(entry),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.volume_up,
-              color: AppColors.lightOnPrimary,
+              color: palette.onPrimary,
               size: 20,
             ),
           ),
@@ -944,11 +960,11 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildNotFoundState() {
+  Widget _buildNotFoundState(AppPalette palette) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildTopBar(isBookmarked: false, showBookmark: false),
+        _buildTopBar(palette, isBookmarked: false, showBookmark: false),
         const SizedBox(height: AppSpacing.gutterLg),
         InstantSearchBar(
           autofocus: false,
@@ -961,13 +977,15 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
               children: [
                 Text(
                   'Word not found',
-                  style: AppTypography.headlineSm,
+                  style: AppTypography.headlineSm.copyWith(
+                    color: palette.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.gutterSm),
                 Text(
                   '“${widget.word}” is not in the offline phonics dictionary.',
                   style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.lightOnSurfaceVariant,
+                    color: palette.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),

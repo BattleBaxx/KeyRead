@@ -143,6 +143,8 @@ class _PhonicsTileState extends State<PhonicsTile> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isTricky = widget.chunk.isTricky;
     final highlight = widget.highlight;
     final isSelectedTricky =
@@ -164,39 +166,42 @@ class _PhonicsTileState extends State<PhonicsTile> {
     if (highlight == PhonicsTileHighlight.emerald) {
       translateY = 4.0;
       shadowHeight = 1.0;
-      backgroundColor = AppColors.emeraldActive;
-      borderColor = AppColors.emeraldLip;
-      lipColor = AppColors.emeraldLip;
-      normalTextColor = AppColors.lightOnTertiary;
-      silentTextColor = AppColors.emeraldTint;
+      backgroundColor = palette.emerald;
+      borderColor = palette.emeraldLip;
+      lipColor = palette.emeraldLip;
+      normalTextColor = palette.onTertiary;
+      silentTextColor = isDark
+          ? palette.onTertiary.withValues(alpha: 0.72)
+          : palette.emeraldTint;
     } else if (highlight == PhonicsTileHighlight.cobalt) {
       translateY = 4.0;
       shadowHeight = 1.0;
-      backgroundColor = AppColors.cobaltElectric;
-      borderColor = AppColors.cobaltLip;
-      lipColor = AppColors.cobaltLip;
-      normalTextColor = AppColors.lightOnPrimary;
-      silentTextColor = AppColors.lightPrimaryContainer;
+      backgroundColor = palette.cobalt;
+      borderColor = palette.cobaltLip;
+      lipColor = palette.cobaltLip;
+      normalTextColor = palette.onPrimary;
+      silentTextColor =
+          isDark ? palette.onPrimaryContainer : palette.primaryContainer;
     } else if (isTricky) {
       translateY = isDepressed ? 5.0 : 0.0;
       shadowHeight = isDepressed ? 1.0 : 6.0;
       backgroundColor = isSelectedTricky
-          ? AppColors.coralTint
-          : AppColors.lightSurfaceContainerLowest;
-      borderColor = AppColors.coralBright;
-      lipColor = AppColors.coralLip;
+          ? palette.coralTint
+          : palette.surfaceContainerLowest;
+      borderColor = palette.coral;
+      lipColor = palette.coralLip;
       normalTextColor = isSelectedTricky
-          ? AppColors.lightOnSecondaryContainer
-          : AppColors.lightOnSurface;
-      silentTextColor = AppColors.silentInk;
+          ? palette.onSecondaryContainer
+          : palette.onSurface;
+      silentTextColor = palette.silentInk;
     } else {
       translateY = isDepressed ? 4.0 : 0.0;
       shadowHeight = isDepressed ? 1.0 : 5.0;
-      backgroundColor = AppColors.lightSurfaceContainerLowest;
-      borderColor = AppColors.lightOutlineVariant;
-      lipColor = AppColors.keycapLip;
-      normalTextColor = AppColors.lightOnSurface;
-      silentTextColor = AppColors.silentInk;
+      backgroundColor = palette.surfaceContainerLowest;
+      borderColor = palette.outlineVariant;
+      lipColor = palette.keycapLip;
+      normalTextColor = palette.onSurface;
+      silentTextColor = palette.silentInk;
     }
 
     final segments = parseSilentLetterSegments(widget.chunk.display);
@@ -276,13 +281,13 @@ class _PhonicsTileState extends State<PhonicsTile> {
                   vertical: 2,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.coralBright,
+                  color: palette.coral,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
                 ),
                 child: Text(
                   '!',
                   style: AppTypography.labelSm.copyWith(
-                    color: AppColors.lightOnSurface,
+                    color: isDark ? palette.onSecondary : palette.onSurface,
                   ),
                 ),
               ),

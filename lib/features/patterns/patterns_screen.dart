@@ -13,8 +13,9 @@ class PatternsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -63,10 +64,11 @@ class PatternWordsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = context.palette;
     final wordsAsync = ref.watch(patternWordsProvider(pattern));
 
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,9 +79,9 @@ class PatternWordsScreen extends ConsumerWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 448),
                   child: wordsAsync.when(
-                    loading: () => const Center(
+                    loading: () => Center(
                       child: CircularProgressIndicator(
-                        color: AppColors.cobaltElectric,
+                        color: palette.cobalt,
                       ),
                     ),
                     error: (_, _) => Center(
@@ -88,7 +90,7 @@ class PatternWordsScreen extends ConsumerWidget {
                         child: Text(
                           'Could not load words.',
                           style: AppTypography.bodyMd.copyWith(
-                            color: AppColors.lightOnSurfaceVariant,
+                            color: palette.onSurfaceVariant,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -102,15 +104,17 @@ class PatternWordsScreen extends ConsumerWidget {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.menu_book_outlined,
                                   size: 36,
-                                  color: AppColors.lightOnSurfaceVariant,
+                                  color: palette.onSurfaceVariant,
                                 ),
                                 const SizedBox(height: AppSpacing.gutterSm),
                                 Text(
                                   'No matching words found',
-                                  style: AppTypography.titleMd,
+                                  style: AppTypography.titleMd.copyWith(
+                                    color: palette.onSurface,
+                                  ),
                                   textAlign: TextAlign.center,
                                 ),
                               ],
@@ -152,6 +156,7 @@ class PatternWordsScreen extends ConsumerWidget {
 }
 
 Widget _buildHeader(BuildContext context, {required String title}) {
+  final palette = context.palette;
   return Padding(
     padding: const EdgeInsets.symmetric(
       horizontal: AppSpacing.gutterSm,
@@ -162,13 +167,15 @@ Widget _buildHeader(BuildContext context, {required String title}) {
         IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back),
-          color: AppColors.lightOnSurface,
+          color: palette.onSurface,
           onPressed: () => Navigator.of(context).pop(),
         ),
         Expanded(
           child: Text(
             title,
-            style: AppTypography.headlineSm,
+            style: AppTypography.headlineSm.copyWith(
+              color: palette.onSurface,
+            ),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -188,16 +195,18 @@ class _PatternCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       button: true,
       label: '${pattern.title}, ${pattern.subtitle}, e.g. ${pattern.exampleWord}',
       excludeSemantics: true,
       child: Material(
-        color: AppColors.lightSurfaceContainerLowest,
+        color: palette.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          side: const BorderSide(
-            color: AppColors.lightSurfaceContainer,
+          side: BorderSide(
+            color: palette.surfaceContainer,
             width: 2,
           ),
         ),
@@ -219,14 +228,16 @@ class _PatternCard extends StatelessWidget {
                     vertical: AppSpacing.gutterXs,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.lightPrimaryContainer,
+                    color: palette.primaryContainer,
                     borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     pattern.badge,
                     style: AppTypography.titleMd.copyWith(
-                      color: AppColors.cobaltElectric,
+                      color: isDark
+                          ? palette.onPrimaryContainer
+                          : palette.cobalt,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -238,13 +249,15 @@ class _PatternCard extends StatelessWidget {
                     children: [
                       Text(
                         pattern.title,
-                        style: AppTypography.titleMd,
+                        style: AppTypography.titleMd.copyWith(
+                          color: palette.onSurface,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         pattern.subtitle,
                         style: AppTypography.bodyMd.copyWith(
-                          color: AppColors.lightOnSurfaceVariant,
+                          color: palette.onSurfaceVariant,
                           fontSize: 13,
                         ),
                       ),
@@ -252,16 +265,16 @@ class _PatternCard extends StatelessWidget {
                       Text(
                         'e.g. ${pattern.exampleWord}',
                         style: AppTypography.labelSm.copyWith(
-                          color: AppColors.cobaltElectric,
+                          color: palette.cobalt,
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.gutterSm),
-                const Icon(
+                Icon(
                   Icons.chevron_right,
-                  color: AppColors.cobaltElectric,
+                  color: palette.cobalt,
                   size: 22,
                 ),
               ],
@@ -284,6 +297,7 @@ class _PatternWordCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final preview = entry.chunks.map((c) => c.written).join(' · ');
 
     return Semantics(
@@ -291,11 +305,11 @@ class _PatternWordCard extends StatelessWidget {
       label: entry.word,
       excludeSemantics: true,
       child: Material(
-        color: AppColors.lightSurfaceContainerLowest,
+        color: palette.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          side: const BorderSide(
-            color: AppColors.lightSurfaceContainer,
+          side: BorderSide(
+            color: palette.surfaceContainer,
             width: 2,
           ),
         ),
@@ -316,22 +330,26 @@ class _PatternWordCard extends StatelessWidget {
                     children: [
                       Text(
                         entry.word,
-                        style: AppTypography.titleLg,
+                        style: AppTypography.titleLg.copyWith(
+                          color: palette.onSurface,
+                        ),
                       ),
                       if (preview.isNotEmpty) ...[
                         const SizedBox(height: AppSpacing.gutterXs),
                         Text(
                           preview,
-                          style: AppTypography.labelSm,
+                          style: AppTypography.labelSm.copyWith(
+                            color: palette.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ],
                   ),
                 ),
                 const SizedBox(width: AppSpacing.gutterSm),
-                const Icon(
+                Icon(
                   Icons.chevron_right,
-                  color: AppColors.cobaltElectric,
+                  color: palette.cobalt,
                   size: 22,
                 ),
               ],

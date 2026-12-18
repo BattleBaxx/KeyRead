@@ -197,6 +197,7 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
   }
 
   Widget _buildDropdown(BuildContext overlayContext) {
+    final palette = context.palette;
     final box = _fieldKey.currentContext?.findRenderObject() as RenderBox?;
     final width = (box != null && box.hasSize) ? box.size.width : null;
     final maxHeight = _availableDropdownHeight(overlayContext);
@@ -218,14 +219,14 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
               key: const Key('prefix_suggestions_list'),
               constraints: BoxConstraints(maxHeight: maxHeight),
               decoration: BoxDecoration(
-                color: AppColors.lightSurfaceContainerLowest,
+                color: palette.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 border: Border.all(
-                  color: AppColors.lightOutlineVariant,
+                  color: palette.outlineVariant,
                   width: 2,
                 ),
                 boxShadow: KeycapStyle.lipShadow(
-                  lipColor: AppColors.keycapLip,
+                  lipColor: palette.keycapLip,
                   height: 3.0,
                 ),
               ),
@@ -243,10 +244,10 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: _historyMatches.length,
-                            separatorBuilder: (_, _) => const Divider(
+                            separatorBuilder: (_, _) => Divider(
                               height: 1,
                               thickness: 1,
-                              color: AppColors.lightSurfaceContainer,
+                              color: palette.surfaceContainer,
                             ),
                             itemBuilder: (context, i) {
                               final word = _historyMatches[i];
@@ -260,24 +261,26 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                                   ),
                                   child: Row(
                                     children: [
-                                      const Icon(
+                                      Icon(
                                         Icons.access_time,
                                         size: 18,
-                                        color: AppColors.cobaltElectric,
+                                        color: palette.cobalt,
                                       ),
                                       const SizedBox(width: AppSpacing.gutterSm),
                                       Expanded(
                                         child: Text(
                                           word,
-                                          style: AppTypography.titleMd,
+                                          style: AppTypography.titleMd.copyWith(
+                                            color: palette.onSurface,
+                                          ),
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                       const SizedBox(width: AppSpacing.gutterSm),
-                                      const Icon(
+                                      Icon(
                                         Icons.north_west,
                                         size: 18,
-                                        color: AppColors.cobaltElectric,
+                                        color: palette.cobalt,
                                       ),
                                     ],
                                   ),
@@ -286,11 +289,11 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                             },
                           ),
                         if (_historyMatches.isNotEmpty && _dictSuggestions.isNotEmpty)
-                          const Divider(
-                            key: Key('history_dict_divider'),
+                          Divider(
+                            key: const Key('history_dict_divider'),
                             height: 2,
                             thickness: 2,
-                            color: AppColors.lightSurfaceContainer,
+                            color: palette.surfaceContainer,
                           ),
                         if (_dictSuggestions.isNotEmpty)
                           ListView.separated(
@@ -298,10 +301,10 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
                             itemCount: _dictSuggestions.length,
-                            separatorBuilder: (_, _) => const Divider(
+                            separatorBuilder: (_, _) => Divider(
                               height: 1,
                               thickness: 1,
-                              color: AppColors.lightSurfaceContainer,
+                              color: palette.surfaceContainer,
                             ),
                             itemBuilder: (context, i) {
                               final suggestion = _dictSuggestions[i];
@@ -318,15 +321,17 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                                       Expanded(
                                         child: Text(
                                           suggestion,
-                                          style: AppTypography.titleMd,
+                                          style: AppTypography.titleMd.copyWith(
+                                            color: palette.onSurface,
+                                          ),
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                       const SizedBox(width: AppSpacing.gutterSm),
-                                      const Icon(
+                                      Icon(
                                         Icons.north_west,
                                         size: 18,
-                                        color: AppColors.cobaltElectric,
+                                        color: palette.cobalt,
                                       ),
                                     ],
                                   ),
@@ -348,6 +353,7 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -370,21 +376,19 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                 ),
                 decoration: BoxDecoration(
                   color: _hasFocus
-                      ? AppColors.lightSurfaceContainerLowest
-                      : AppColors.lightSurfaceContainerLow,
+                      ? palette.surfaceContainerLowest
+                      : palette.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
                   border: Border.all(
-                    color: _hasFocus
-                        ? AppColors.cobaltElectric
-                        : AppColors.lightOutlineVariant,
+                    color: _hasFocus ? palette.cobalt : palette.outlineVariant,
                     width: 2,
                   ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.search,
-                      color: AppColors.cobaltElectric,
+                      color: palette.cobalt,
                       size: 22,
                     ),
                     const SizedBox(width: AppSpacing.gutterSm),
@@ -396,11 +400,13 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                         autofocus: widget.autofocus,
                         textInputAction: TextInputAction.search,
                         onSubmitted: _submit,
-                        style: AppTypography.bodyLg,
+                        style: AppTypography.bodyLg.copyWith(
+                          color: palette.onSurface,
+                        ),
                         decoration: InputDecoration(
                           hintText: 'Type a word...',
                           hintStyle: AppTypography.bodyLg.copyWith(
-                            color: AppColors.lightOnSurfaceVariant,
+                            color: palette.onSurfaceVariant,
                           ),
                           border: InputBorder.none,
                           isDense: true,
@@ -419,11 +425,11 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                         onPressed: () {
                           _controller.clear();
                         },
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close,
                           size: 18,
                           semanticLabel: 'Clear search',
-                          color: AppColors.lightOnSurfaceVariant,
+                          color: palette.onSurfaceVariant,
                         ),
                       ),
                   ],
@@ -440,7 +446,9 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
             ),
             child: Text(
               'Type any word to see how to say it.',
-              style: AppTypography.labelSm,
+              style: AppTypography.labelSm.copyWith(
+                color: palette.onSurfaceVariant,
+              ),
             ),
           ),
         ],
