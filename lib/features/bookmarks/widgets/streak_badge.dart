@@ -14,28 +14,34 @@ class StreakBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (streak == 0) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.gutterMd,
-        vertical: AppSpacing.gutterXs,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.coralTint,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('🔥', style: TextStyle(fontSize: AppTypography.labelSm.fontSize)),
-          const SizedBox(width: 3),
-          Text(
-            '$streak',
-            style: AppTypography.labelSm.copyWith(
-              color: AppColors.lightOnSecondaryContainer,
-              fontWeight: FontWeight.w700,
+    final label = streak == 1 ? '1 day streak' : '$streak day streak';
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutterMd,
+          vertical: AppSpacing.gutterXs,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.coralTint,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('🔥',
+                style: TextStyle(fontSize: AppTypography.labelSm.fontSize)),
+            const SizedBox(width: 3),
+            Text(
+              '$streak',
+              style: AppTypography.labelSm.copyWith(
+                color: AppColors.lightOnSecondaryContainer,
+                fontWeight: FontWeight.w700,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

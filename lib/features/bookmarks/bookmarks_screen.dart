@@ -34,14 +34,31 @@ class BookmarksScreen extends ConsumerStatefulWidget {
   ConsumerState<BookmarksScreen> createState() => _BookmarksScreenState();
 }
 
-class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
+class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
+    with WidgetsBindingObserver {
   late WordListFilter _filter;
 
   @override
   void initState() {
     super.initState();
     _filter = widget.initialFilter;
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _recordOpen());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // Refresh WOTD and streak on resume so midnight rollovers take effect.
+      ref.invalidate(wotdProvider);
+      _recordOpen();
+    }
   }
 
   Future<void> _recordOpen() async {
@@ -152,7 +169,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     final wotdAsync = ref.watch(wotdProvider);
     return wotdAsync.when(
       loading: () => const SizedBox.shrink(),
-      error: (_, __) => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
       data: (entry) {
         if (entry == null) return const SizedBox.shrink();
         return Column(
@@ -160,9 +177,14 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
             WotdCard(
               entry: entry,
               onTap: () => _openWord(entry.word),
-              onPlay: () {
+              onPlay: () async {
                 final tts = ref.read(piperTtsServiceProvider).value;
-                tts?.speakIpa(entry.fullIpa);
+                if (tts == null) return;
+                try {
+                  await tts.speakIpa(entry.fullIpa);
+                } catch (error) {
+                  debugPrint('BookmarksScreen: WOTD TTS failed: $error');
+                }
               },
             ),
             const SizedBox(height: AppSpacing.section),
@@ -201,12 +223,13 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
           const Spacer(),
           streakAsync.when(
             loading: () => const SizedBox.shrink(),
-            error: (_, __) => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
             data: (streak) => StreakBadge(streak: streak),
           ),
           const SizedBox(width: AppSpacing.gutterXs),
           IconButton(
             key: const Key('settings_button'),
+            tooltip: 'Settings',
             icon: const Icon(Icons.settings),
             color: AppColors.lightOnSurfaceVariant,
             onPressed: () => Navigator.of(context).push(
@@ -280,26 +303,32 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      key: key,
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppSpacing.keycapPressDuration,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.gutterMd,
-          vertical: AppSpacing.gutterXs,
-        ),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.cobaltElectric : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-        ),
-        child: Text(
-          label,
-          style: AppTypography.labelSm.copyWith(
-            color: selected
-                ? AppColors.lightOnPrimary
-                : AppColors.lightOnSurfaceVariant,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label words',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppSpacing.keycapPressDuration,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterMd,
+            vertical: AppSpacing.gutterXs,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.cobaltElectric : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          ),
+          child: Text(
+            label,
+            style: AppTypography.labelSm.copyWith(
+              color: selected
+                  ? AppColors.lightOnPrimary
+                  : AppColors.lightOnSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -307,24 +336,29 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   }
 
   Widget _buildPracticePill() {
-    return GestureDetector(
-      key: const Key('tab_practice'),
-      behavior: HitTestBehavior.opaque,
-      onTap: _openPractice,
-      child: AnimatedContainer(
-        duration: AppSpacing.keycapPressDuration,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.gutterMd,
-          vertical: AppSpacing.gutterXs,
-        ),
-        decoration: BoxDecoration(
-          color: AppColors.cobaltElectric,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-        ),
-        child: Text(
-          '▶ Practice',
-          style: AppTypography.labelSm.copyWith(
-            color: AppColors.lightOnPrimary,
+    return Semantics(
+      button: true,
+      label: 'Start practice',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('tab_practice'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openPractice,
+        child: AnimatedContainer(
+          duration: AppSpacing.keycapPressDuration,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterMd,
+            vertical: AppSpacing.gutterXs,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.cobaltElectric,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          ),
+          child: Text(
+            '▶ Practice',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.lightOnPrimary,
+            ),
           ),
         ),
       ),
@@ -343,7 +377,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     final isSavedTab = _filter == WordListFilter.saved;
     return Center(
       key: const Key('bookmarks_empty_state'),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.gutterXl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

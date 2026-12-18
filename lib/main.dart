@@ -54,6 +54,7 @@ class KeyReadApp extends ConsumerWidget {
       home: initAsync.when(
         loading: () => const _InitializationLoadingScreen(),
         error: (error, _) => _InitializationErrorScreen(
+          error: error,
           onRetry: () => ref.invalidate(appInitializationProvider),
         ),
         data: (_) => const BookmarksScreen(),
@@ -123,8 +124,12 @@ class _InitializationLoadingScreen extends StatelessWidget {
 }
 
 class _InitializationErrorScreen extends StatelessWidget {
-  const _InitializationErrorScreen({required this.onRetry});
+  const _InitializationErrorScreen({
+    required this.error,
+    required this.onRetry,
+  });
 
+  final Object error;
   final VoidCallback onRetry;
 
   @override
@@ -148,6 +153,17 @@ class _InitializationErrorScreen extends StatelessWidget {
                   'Could not initialize offline data',
                   style: AppTypography.titleLg,
                   textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.gutterSm),
+                Text(
+                  '$error',
+                  key: const Key('init_error_details'),
+                  style: AppTypography.bodyMd.copyWith(
+                    color: AppColors.lightOnSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: AppSpacing.gutterLg),
                 ElevatedButton(

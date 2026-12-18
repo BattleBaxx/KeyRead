@@ -60,7 +60,6 @@ class WotdCard extends StatelessWidget {
                   for (final chunk in entry.chunks)
                     PhonicsTile(
                       chunk: chunk,
-                      onTap: () {}, // read-only: no audio per tile on WOTD card
                       compact: true,
                     ),
                 ],

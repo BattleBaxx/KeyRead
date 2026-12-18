@@ -38,9 +38,6 @@ class WordsRepository {
 
   /// Returns every entry whose `full_ipa` matches [fullIpa], each with its
   /// chunks ordered by `chunk_order` ascending.
-  ///
-  /// Used to surface homophones (e.g. "night" and "knight") during voice
-  /// search.
   Future<List<WordEntry>> getHomophonesByIpa(String fullIpa) async {
     final entryRows = await _database.query(
       entriesTable,

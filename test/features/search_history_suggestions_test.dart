@@ -43,19 +43,28 @@ class _StubUserDatabaseNotifier extends UserDatabaseNotifier {
 }
 
 class _StubWordsRepository implements WordsRepository {
-  _StubWordsRepository(this._words);
+  _StubWordsRepository(this._words, {this.throwOnSearch = false});
 
   final List<String> _words;
+  final bool throwOnSearch;
+  final List<String> searchedPrefixes = [];
 
   @override
-  Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async =>
-      _words
-          .where((w) => w.toLowerCase().startsWith(prefix.toLowerCase()))
-          .take(limit)
-          .toList();
+  Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async {
+    searchedPrefixes.add(prefix);
+    if (throwOnSearch) {
+      throw StateError('Simulated SQLite search failure');
+    }
+    return _words
+        .where((w) => w.toLowerCase().startsWith(prefix.toLowerCase()))
+        .take(limit)
+        .toList();
+  }
 
   @override
   Future<List<WordEntry>> getWord(String word) async => [];
+  @override
+  Future<Map<String, List<WordEntry>>> getWords(List<String> words) async => {};
   @override
   Future<List<WordEntry>> getHomophonesByIpa(String fullIpa) async => [];
   @override
@@ -150,6 +159,7 @@ void main() {
       await tester.tap(find.byType(TextField));
       await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ph');
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       // History matches shown with clock icon
@@ -185,6 +195,7 @@ void main() {
       await tester.tap(find.byType(TextField));
       await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ze');
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       // No clock icons
@@ -206,6 +217,7 @@ void main() {
       await tester.tap(find.byType(TextField));
       await tester.pumpAndSettle(); // let history load before typing
       await tester.enterText(find.byType(TextField), 'ph');
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       // 'phrase' appears exactly once — in history section
@@ -282,6 +294,100 @@ void main() {
         find.byKey(const ValueKey('history_suggestion_pharmacy')),
         findsNothing,
       );
+    });
+
+    testWidgets('debounces rapid typing into a single prefix query (CR-12)',
+        (tester) async {
+      final repo = _StubWordsRepository(['pharmacy', 'phantom', 'phone']);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userDatabaseProvider.overrideWith(
+              () => _StubUserDatabaseNotifier(_StubUserDatabase([])),
+            ),
+            wordsRepositoryProvider.overrideWith(
+              () => _StubWordsRepositoryNotifier(repo),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: InstantSearchBar(onWordSelected: _noop),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'p');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'ph');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(find.byType(TextField), 'pha');
+
+      // Nothing fired yet while user is still typing.
+      expect(repo.searchedPrefixes, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(repo.searchedPrefixes, ['pha']);
+      expect(find.byKey(const ValueKey('suggestion_pharmacy')), findsOneWidget);
+    });
+
+    testWidgets(
+        'clear button appears immediately, has >=48dp touch target, and clears input (CR-12 / CR-17)',
+        (tester) async {
+      await tester.pumpWidget(_wrap(history: [], dictWords: ['pharmacy']));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('clear_search_button')), findsNothing);
+
+      // Typing immediately shows the clear button before debounce fires.
+      await tester.enterText(find.byType(TextField), 'p');
+      await tester.pump();
+
+      final clearBtn = find.byKey(const Key('clear_search_button'));
+      expect(clearBtn, findsOneWidget);
+      final size = tester.getSize(clearBtn);
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel('Clear search'), findsOneWidget);
+
+      await tester.tap(clearBtn);
+      await tester.pumpAndSettle();
+
+      expect(clearBtn, findsNothing);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller?.text, isEmpty);
+    });
+
+    testWidgets('handles search errors gracefully without crashing (CR-12)',
+        (tester) async {
+      final repo = _StubWordsRepository([], throwOnSearch: true);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userDatabaseProvider.overrideWith(
+              () => _StubUserDatabaseNotifier(_StubUserDatabase([])),
+            ),
+            wordsRepositoryProvider.overrideWith(
+              () => _StubWordsRepositoryNotifier(repo),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: InstantSearchBar(onWordSelected: _noop),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'test');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }

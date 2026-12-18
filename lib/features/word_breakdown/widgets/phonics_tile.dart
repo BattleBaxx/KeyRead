@@ -87,14 +87,18 @@ class PhonicsTile extends StatefulWidget {
   const PhonicsTile({
     super.key,
     required this.chunk,
-    required this.onTap,
+    this.onTap,
     this.isSelected = false,
     this.highlight = PhonicsTileHighlight.none,
     this.compact = false,
   });
 
   final PhonicsChunk chunk;
-  final VoidCallback onTap;
+
+  /// Callback invoked when the tile is tapped. When `null`, the tile renders
+  /// as read-only (no press animation, no haptics, and taps propagate to
+  /// parent widgets).
+  final VoidCallback? onTap;
   final bool isSelected;
   final PhonicsTileHighlight highlight;
 
@@ -110,6 +114,14 @@ class PhonicsTile extends StatefulWidget {
 class _PhonicsTileState extends State<PhonicsTile> {
   bool _isPressed = false;
 
+  @override
+  void didUpdateWidget(covariant PhonicsTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _isPressed) {
+      _isPressed = false;
+    }
+  }
+
   void _handleTapDown(TapDownDetails _) {
     setState(() => _isPressed = true);
   }
@@ -123,8 +135,10 @@ class _PhonicsTileState extends State<PhonicsTile> {
   }
 
   void _handleTap() {
+    final onTap = widget.onTap;
+    if (onTap == null) return;
     HapticFeedback.lightImpact();
-    widget.onTap();
+    onTap();
   }
 
   @override
@@ -190,93 +204,113 @@ class _PhonicsTileState extends State<PhonicsTile> {
         ? AppTypography.headlineSm
         : AppTypography.headlineLgMobile;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: _handleTapDown,
-      onTapUp: _handleTapUp,
-      onTapCancel: _handleTapCancel,
-      onTap: _handleTap,
-      child: AnimatedContainer(
-        duration: AppSpacing.keycapPressDuration,
-        curve: AppSpacing.keycapPressCurve,
-        transform: Matrix4.translationValues(0, translateY, 0),
-        constraints: BoxConstraints(
-          minHeight: widget.compact ? 72.0 : 96.0,
-          minWidth: widget.compact ? 56.0 : 68.0,
-        ),
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          border: Border.all(color: borderColor, width: 2),
-          boxShadow: [
-            BoxShadow(
-              color: lipColor,
-              offset: Offset(0, shadowHeight),
-              blurRadius: 0,
+    final semanticLabel = isTricky
+        ? '${widget.chunk.written}, tricky part'
+        : widget.chunk.written;
+
+    final tileBody = AnimatedContainer(
+      duration: AppSpacing.keycapPressDuration,
+      curve: AppSpacing.keycapPressCurve,
+      transform: Matrix4.translationValues(0, translateY, 0),
+      constraints: BoxConstraints(
+        minHeight: widget.compact ? 72.0 : 96.0,
+        minWidth: widget.compact ? 56.0 : 68.0,
+      ),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        border: Border.all(color: borderColor, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: lipColor,
+            offset: Offset(0, shadowHeight),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal:
+                  widget.compact ? AppSpacing.gutterSm : AppSpacing.gutterMd,
+              vertical:
+                  widget.compact ? AppSpacing.gutterMd : AppSpacing.gutterLg,
             ),
-          ],
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal:
-                    widget.compact ? AppSpacing.gutterSm : AppSpacing.gutterMd,
-                vertical:
-                    widget.compact ? AppSpacing.gutterMd : AppSpacing.gutterLg,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: RichText(
+                key: ValueKey('phonics_tile_text_${widget.chunk.chunkOrder}'),
+                textAlign: TextAlign.center,
+                text: TextSpan(
+                  style: baseTextStyle.copyWith(color: normalTextColor),
+                  children: [
+                    for (final seg in segments)
+                      TextSpan(
+                        text: seg.text,
+                        style: seg.isSilent
+                            ? baseTextStyle.copyWith(
+                                color: silentTextColor,
+                                decoration: TextDecoration.underline,
+                                decorationStyle: TextDecorationStyle.dotted,
+                                decorationColor: silentTextColor,
+                                decorationThickness: 2.0,
+                              )
+                            : baseTextStyle.copyWith(color: normalTextColor),
+                      ),
+                  ],
+                ),
               ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: RichText(
-                  key: ValueKey('phonics_tile_text_${widget.chunk.chunkOrder}'),
-                  textAlign: TextAlign.center,
-                  text: TextSpan(
-                    style: baseTextStyle.copyWith(color: normalTextColor),
-                    children: [
-                      for (final seg in segments)
-                        TextSpan(
-                          text: seg.text,
-                          style: seg.isSilent
-                              ? baseTextStyle.copyWith(
-                                  color: silentTextColor,
-                                  decoration: TextDecoration.underline,
-                                  decorationStyle: TextDecorationStyle.dotted,
-                                  decorationColor: silentTextColor,
-                                  decorationThickness: 2.0,
-                                )
-                              : baseTextStyle.copyWith(color: normalTextColor),
-                        ),
-                    ],
+            ),
+          ),
+          if (isTricky)
+            Positioned(
+              top: -10,
+              right: 10,
+              child: Container(
+                key: ValueKey('tricky_badge_${widget.chunk.chunkOrder}'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.gutterSm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.coralBright,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                ),
+                child: Text(
+                  '!',
+                  style: AppTypography.labelSm.copyWith(
+                    color: AppColors.lightOnSurface,
                   ),
                 ),
               ),
             ),
-            if (isTricky)
-              Positioned(
-                top: -10,
-                right: 10,
-                child: Container(
-                  key: ValueKey('tricky_badge_${widget.chunk.chunkOrder}'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.gutterSm,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.coralBright,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-                  ),
-                  child: Text(
-                    '!',
-                    style: AppTypography.labelSm.copyWith(
-                      color: AppColors.lightOnSurface,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+        ],
+      ),
+    );
+
+    if (widget.onTap == null) {
+      return Semantics(
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: tileBody,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      selected: widget.isSelected,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: _handleTapDown,
+        onTapUp: _handleTapUp,
+        onTapCancel: _handleTapCancel,
+        onTap: _handleTap,
+        child: tileBody,
       ),
     );
   }

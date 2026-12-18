@@ -14,17 +14,17 @@ Full code review of the KeyRead codebase. Each CR item is an independent fix wit
 | CR-06 | Done | #6 | PracticeScreen error handling, PracticeCard overflow, PracticeSession bounds check |
 | CR-07 | Done | #8 | Eliminate N+1 SQLite queries with _attachChunks and batch getWords |
 | CR-08 | Done | #9 | Prevent concurrent open() race, wrap toggleBookmark in transaction |
-| CR-09 | TODO | — | Non-atomic asset writes on first launch; ONNX model version checks |
-| CR-10 | TODO | — | speakIpa() calls FlutterPcmSound.setup() on every utterance |
-| CR-11 | TODO | — | DST bugs in StreakService/WotdService; stale WOTD cache; no midnight refresh |
-| CR-12 | TODO | — | Unhandled async TTS error on WOTD play; unthrottled search queries; clear button lag |
-| CR-13 | TODO | — | Non-existent words recorded in history/bookmarks; TTS not stopped on dispose |
-| CR-14 | TODO | — | Non-nullable PhonicsTile.onTap forces dummy callbacks; haptics on read-only tiles |
-| CR-15 | TODO | — | Docs/code drift (offline claims, ads, mic button); unreachable ASR code |
-| CR-16 | TODO | — | Highlight timers run on null speakIpa; activeId collision; redundant setState |
-| CR-17 | TODO | — | Missing Semantics on custom controls; undersized touch target on search clear |
-| CR-18 | TODO | — | _InitializationErrorScreen discards error; AdBanner fixed size, no offline recovery |
-| CR-19 | TODO | — | Missing widget/unit tests; repo hygiene (unused deps, boilerplate pubspec) |
+| CR-09 | Done | #10 | Atomic .tmp + rename asset writes; ONNX model version checks |
+| CR-10 | Done | #10 | Skip redundant FlutterPcmSound.setup() per utterance; reset on release |
+| CR-11 | Done | #10 | UTC-normalized dates for streak/WOTD; stale WOTD cache recovery; midnight resume refresh |
+| CR-12 | Done | #10 | Try/catch WOTD TTS; 300ms debounced search with error handling; instant clear button sync |
+| CR-13 | Done | #10 | Record history only for found words; hide bookmark on not-found; stop TTS on dispose/switch |
+| CR-14 | Done | #10 | Nullable PhonicsTile.onTap; skip haptics/gestures on read-only tiles; WotdCard tap propagation |
+| CR-15 | Done | #10 | Update README and code comments to match current offline-first app without voice search/ASR |
+| CR-16 | Done | #10 | Guard highlight timers on non-null clip; unique entry+chunk activeId; cancel highlight on tip/meaning; remove redundant setState |
+| CR-17 | Done | #10 | Add Semantics to custom controls and StreakBadge; 48dp touch target on search clear button |
+| CR-18 | Done | #10 | Display error details on init error screen; adaptive AdBanner with backoff and resume retry |
+| CR-19 | Done | #10 | Add Bookmarks/Practice/search/breakdown tests; fix CR-07 test fakes; remove unused deps; clean pubspec and .gitignore |
 
 ## CR Details
 

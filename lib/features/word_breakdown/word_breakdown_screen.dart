@@ -61,40 +61,64 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
   /// restart a highlight that has already been superseded.
   int _highlightGeneration = 0;
 
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _recordHistory(widget.word);
-    });
-  }
+  /// Normalized word already recorded in recent history for this screen
+  /// instance, so history is recorded once and only after entries resolve.
+  String? _recordedWord;
+
+  /// Cached reference to the active TTS service so [dispose] can stop audio
+  /// safely without reading providers after unmount.
+  PiperTtsService? _ttsService;
 
   @override
   void didUpdateWidget(covariant WordBreakdownScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.word.toLowerCase() != widget.word.toLowerCase()) {
       _cancelHighlightSequence();
-      setState(() {
-        _activeVariantIndex = 0;
-        _selectedChunkOrder = null;
-        _activeHighlightChunkOrder = null;
-        _activeHighlightMode = PhonicsTileHighlight.none;
-        _isSearchExpanded = false;
-      });
-      _recordHistory(widget.word);
+      _stopTts();
+      _activeVariantIndex = 0;
+      _selectedChunkOrder = null;
+      _activeHighlightChunkOrder = null;
+      _activeHighlightMode = PhonicsTileHighlight.none;
+      _isSearchExpanded = false;
+      _recordedWord = null;
     }
   }
 
   @override
   void dispose() {
     _cancelHighlightSequence();
+    _stopTts();
     super.dispose();
+  }
+
+  void _stopTts() {
+    _ttsService?.stop().ignore();
+  }
+
+  void _scheduleRecordHistoryIfNeeded(String word) {
+    final normalized = word.trim().toLowerCase();
+    if (normalized.isEmpty || _recordedWord == normalized) return;
+    _recordedWord = normalized;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _recordHistory(normalized);
+    });
   }
 
   void _recordHistory(String word) {
     final notifier = ref.read(bookmarksProvider.notifier);
     unawaited(notifier.recordView(word));
   }
+
+  String _wordActiveId(WordEntry entry) => 'word_${entry.id}';
+
+  String _chunkActiveId(WordEntry entry, PhonicsChunk chunk) =>
+      'chunk_${entry.id}_${chunk.chunkOrder}';
+
+  String _tipActiveId(WordEntry entry, PhonicsChunk chunk) =>
+      'tip_${entry.id}_${chunk.chunkOrder}';
+
+  String _meaningActiveId(WordEntry entry) => 'meaning_${entry.id}';
 
   /// Cancels every pending highlight and invalidates in-flight scheduling.
   void _cancelHighlightSequence() {
@@ -133,19 +157,34 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
   /// Speaks [ipa] and returns the real playback length of the clip (silence
   /// padding included), or `null` when TTS is unavailable/failed or a newer
   /// utterance replaced this one.
-  Future<Duration?> _speakIpa(String ipa, {bool? slowOverride}) async {
+  Future<Duration?> _speakIpa(
+    String ipa, {
+    bool? slowOverride,
+    String? activeId,
+  }) async {
     final ttsAsync = ref.read(piperTtsServiceProvider);
     final tts = ttsAsync.value;
     if (tts == null) return null;
+    _ttsService = tts;
     try {
-      return await tts.speakIpa(ipa, slow: slowOverride ?? _slowMode);
+      return await tts.speakIpa(
+        ipa,
+        slow: slowOverride ?? _slowMode,
+        activeId: activeId,
+      );
     } catch (_) {
       // Audio playback errors should not crash the UI.
       return null;
     }
   }
 
-  Future<void> _onTileTapped(PhonicsChunk chunk) async {
+  Future<void> _onSpeakAuxiliary(String ipa, {required String activeId}) async {
+    _cancelHighlightSequence();
+    _clearChunkHighlight();
+    await _speakIpa(ipa, activeId: activeId);
+  }
+
+  Future<void> _onTileTapped(WordEntry entry, PhonicsChunk chunk) async {
     _cancelHighlightSequence();
     final generation = _highlightGeneration;
     setState(() {
@@ -155,12 +194,16 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     });
 
     // Hold the keycap highlight for exactly as long as its sound plays.
-    final clipDuration = await _speakIpa(chunk.ipa);
-    if (!mounted || generation != _highlightGeneration) return;
-    _scheduleHighlight(
-      clipDuration ?? const Duration(milliseconds: 380),
-      _clearChunkHighlight,
+    final clipDuration = await _speakIpa(
+      chunk.ipa,
+      activeId: _chunkActiveId(entry, chunk),
     );
+    if (!mounted || generation != _highlightGeneration) return;
+    if (clipDuration == null) {
+      _clearChunkHighlight();
+      return;
+    }
+    _scheduleHighlight(clipDuration, _clearChunkHighlight);
   }
 
   Future<void> _onPlayFullWord(WordEntry entry) async {
@@ -175,10 +218,13 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
       for (final chunk in chunks) estimateChunkSpeechWeight(chunk.ipa),
     ];
 
-    final clipDuration = await _speakIpa(entry.fullIpa);
+    final clipDuration = await _speakIpa(
+      entry.fullIpa,
+      activeId: _wordActiveId(entry),
+    );
     if (!mounted || generation != _highlightGeneration) return;
 
-    if (chunks.isEmpty) {
+    if (clipDuration == null || chunks.isEmpty) {
       _clearChunkHighlight();
       return;
     }
@@ -186,7 +232,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     final steps = buildChunkHighlightTimeline(
       chunkOrders: [for (final chunk in chunks) chunk.chunkOrder],
       weights: weights,
-      clipDuration: clipDuration ?? _estimateClipDuration(weights),
+      clipDuration: clipDuration,
       leadingSilenceMs: PiperTtsService.leadingSilenceMs,
       trailingSilenceMs: PiperTtsService.trailingSilenceMs,
     );
@@ -200,20 +246,6 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     if (steps.isNotEmpty) {
       _scheduleHighlight(steps.last.end, _clearChunkHighlight);
     }
-  }
-
-  /// Fallback clip length when TTS reports nothing (e.g. audio unavailable):
-  /// the estimated speech time plus the same padding the engine would add.
-  Duration _estimateClipDuration(List<Duration> weights) {
-    final speech = weights.fold(
-      Duration.zero,
-      (total, weight) => total + weight,
-    );
-    return speech +
-        const Duration(
-          milliseconds: PiperTtsService.leadingSilenceMs +
-              PiperTtsService.trailingSilenceMs,
-        );
   }
 
   void _onToggleSlowMode(WordEntry entry) {
@@ -300,6 +332,8 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                     return _buildNotFoundState();
                   }
 
+                  _scheduleRecordHistoryIfNeeded(widget.word);
+
                   final safeIndex = _activeVariantIndex.clamp(
                     0,
                     entries.length - 1,
@@ -359,7 +393,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                             ),
                             if (activeTipChunk != null) ...[
                               const SizedBox(height: AppSpacing.gutterMd),
-                              _buildPhonicsTipStrip(activeTipChunk),
+                              _buildPhonicsTipStrip(
+                                currentEntry,
+                                activeTipChunk,
+                              ),
                             ],
                           ],
                         ),
@@ -380,7 +417,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildTopBar({required bool isBookmarked}) {
+  Widget _buildTopBar({
+    required bool isBookmarked,
+    bool showBookmark = true,
+  }) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -399,33 +439,36 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
         ),
         Row(
           children: [
-            KeycapButton(
-              key: const Key('bookmark_toggle_button'),
-              semanticLabel: isBookmarked ? 'Remove saved word' : 'Save word',
-              variant: KeycapVariant.neutral,
-              isActive: isBookmarked,
-              width: 44,
-              height: 44,
-              backgroundColor: isBookmarked
-                  ? AppColors.lightPrimaryContainer
-                  : AppColors.lightSurfaceContainerLowest,
-              borderColor: isBookmarked
-                  ? AppColors.cobaltElectric
-                  : AppColors.lightOutlineVariant,
-              onTap: () {
-                ref
-                    .read(bookmarksProvider.notifier)
-                    .toggleBookmark(widget.word);
-              },
-              child: Icon(
-                isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                size: 20,
-                color: isBookmarked
-                    ? AppColors.lightOnPrimaryContainer
-                    : AppColors.lightOnSurface,
+            if (showBookmark) ...[
+              KeycapButton(
+                key: const Key('bookmark_toggle_button'),
+                semanticLabel:
+                    isBookmarked ? 'Remove saved word' : 'Save word',
+                variant: KeycapVariant.neutral,
+                isActive: isBookmarked,
+                width: 44,
+                height: 44,
+                backgroundColor: isBookmarked
+                    ? AppColors.lightPrimaryContainer
+                    : AppColors.lightSurfaceContainerLowest,
+                borderColor: isBookmarked
+                    ? AppColors.cobaltElectric
+                    : AppColors.lightOutlineVariant,
+                onTap: () {
+                  ref
+                      .read(bookmarksProvider.notifier)
+                      .toggleBookmark(widget.word);
+                },
+                child: Icon(
+                  isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  size: 20,
+                  color: isBookmarked
+                      ? AppColors.lightOnPrimaryContainer
+                      : AppColors.lightOnSurface,
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.gutterSm),
+              const SizedBox(width: AppSpacing.gutterSm),
+            ],
             KeycapButton(
               key: const Key('quick_search_toggle_button'),
               semanticLabel: 'Quick search',
@@ -450,11 +493,14 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
 
   Widget _buildWordHeader(WordEntry entry) {
     final ttsAsync = ref.watch(piperTtsServiceProvider);
-    final playbackListenable = ttsAsync.value?.playbackState;
+    final tts = ttsAsync.value;
+    if (tts != null) _ttsService = tts;
+    final playbackListenable = tts?.playbackState;
+    final fullWordActiveId = _wordActiveId(entry);
 
     Widget buildPlayControls(PiperPlaybackState playback) {
       final isPlayingFullWord =
-          playback.isSpeaking && playback.activeId == entry.fullIpa;
+          playback.isSpeaking && playback.activeId == fullWordActiveId;
 
       return Row(
         children: [
@@ -575,41 +621,48 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     required String label,
     required bool isSelected,
   }) {
-    return GestureDetector(
-      key: ValueKey('heteronym_pill_$index'),
-      onTap: () {
-        _cancelHighlightSequence();
-        setState(() {
-          _activeVariantIndex = index;
-          _selectedChunkOrder = null;
-          _activeHighlightChunkOrder = null;
-          _activeHighlightMode = PhonicsTileHighlight.none;
-        });
-      },
-      child: AnimatedContainer(
-        duration: AppSpacing.keycapPressDuration,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.gutterLg,
-          vertical: AppSpacing.gutterSm,
-        ),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.cobaltElectric
-              : AppColors.lightSurfaceContainerLowest,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.cobaltLip
-                : AppColors.lightOutlineVariant,
-            width: 2,
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('heteronym_pill_$index'),
+        onTap: () {
+          _cancelHighlightSequence();
+          _stopTts();
+          setState(() {
+            _activeVariantIndex = index;
+            _selectedChunkOrder = null;
+            _activeHighlightChunkOrder = null;
+            _activeHighlightMode = PhonicsTileHighlight.none;
+          });
+        },
+        child: AnimatedContainer(
+          duration: AppSpacing.keycapPressDuration,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterLg,
+            vertical: AppSpacing.gutterSm,
           ),
-        ),
-        child: Text(
-          label,
-          style: AppTypography.labelSm.copyWith(
+          decoration: BoxDecoration(
             color: isSelected
-                ? AppColors.lightOnPrimary
-                : AppColors.lightOnSurfaceVariant,
+                ? AppColors.cobaltElectric
+                : AppColors.lightSurfaceContainerLowest,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.cobaltLip
+                  : AppColors.lightOutlineVariant,
+              width: 2,
+            ),
+          ),
+          child: Text(
+            label,
+            style: AppTypography.labelSm.copyWith(
+              color: isSelected
+                  ? AppColors.lightOnPrimary
+                  : AppColors.lightOnSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -645,7 +698,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                         _activeHighlightChunkOrder == chunks[i].chunkOrder
                             ? _activeHighlightMode
                             : PhonicsTileHighlight.none,
-                    onTap: () => _onTileTapped(chunks[i]),
+                    onTap: () => _onTileTapped(entry, chunks[i]),
                   ),
                 ),
               ],
@@ -676,7 +729,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                   highlight: _activeHighlightChunkOrder == chunk.chunkOrder
                       ? _activeHighlightMode
                       : PhonicsTileHighlight.none,
-                  onTap: () => _onTileTapped(chunk),
+                  onTap: () => _onTileTapped(entry, chunk),
                 ),
               ),
           ],
@@ -685,7 +738,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     );
   }
 
-  Widget _buildPhonicsTipStrip(PhonicsChunk chunk) {
+  Widget _buildPhonicsTipStrip(WordEntry entry, PhonicsChunk chunk) {
     final tip = chunk.tip ?? '';
     final tipIpa = chunk.tipIpa;
 
@@ -735,7 +788,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
               variant: KeycapVariant.coral,
               width: 44,
               height: 44,
-              onTap: () => _speakIpa(tipIpa),
+              onTap: () => _onSpeakAuxiliary(
+                tipIpa,
+                activeId: _tipActiveId(entry, chunk),
+              ),
               child: const Icon(
                 Icons.volume_up,
                 color: AppColors.lightOnSecondary,
@@ -783,7 +839,10 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
             variant: KeycapVariant.cobalt,
             width: 48,
             height: 48,
-            onTap: () => _speakIpa(entry.meaningIpa),
+            onTap: () => _onSpeakAuxiliary(
+              entry.meaningIpa,
+              activeId: _meaningActiveId(entry),
+            ),
             child: const Icon(
               Icons.volume_up,
               color: AppColors.lightOnPrimary,
@@ -799,7 +858,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildTopBar(isBookmarked: false),
+        _buildTopBar(isBookmarked: false, showBookmark: false),
         const SizedBox(height: AppSpacing.gutterLg),
         InstantSearchBar(
           autofocus: false,

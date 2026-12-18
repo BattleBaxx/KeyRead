@@ -10,29 +10,39 @@ import '../../data/repositories/words_repository.dart';
 /// the resulting entry ID in [SharedPreferences]. Subsequent accesses on the
 /// same day skip the OFFSET query and fetch by ID directly.
 class WotdService {
-  WotdService(this._repository, this._prefs);
+  WotdService(
+    this._repository,
+    this._prefs, {
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   static const _keyDate = 'wotd_date';
   static const _keyWordId = 'wotd_word_id';
 
   final WordsRepository _repository;
   final SharedPreferences _prefs;
+  final DateTime Function() _clock;
 
   Future<WordEntry?> getWordOfTheDay() async {
-    final today = _todayKey();
+    final now = _clock();
+    final utcDate = DateTime.utc(now.year, now.month, now.day);
+    final today = _formatDateKey(utcDate);
     final cachedDate = _prefs.getString(_keyDate);
 
     if (cachedDate == today) {
       final cachedId = _prefs.getInt(_keyWordId);
       if (cachedId != null) {
-        return _repository.getWordById(cachedId);
+        final cachedEntry = await _repository.getWordById(cachedId);
+        // If the DB was updated and the cached ID no longer exists, fall
+        // through and pick a fresh word instead of returning null all day.
+        if (cachedEntry != null) return cachedEntry;
       }
     }
 
     final count = await _repository.getFilteredWordCount();
     if (count == 0) return null;
 
-    final offset = _dateHash() % count;
+    final offset = _dateHash(utcDate) % count;
     final entry = await _repository.getFilteredWordAtOffset(offset);
     if (entry == null) return null;
 
@@ -42,21 +52,23 @@ class WotdService {
     return entry;
   }
 
-  /// Returns `YYYY-MM-DD` for today's local date.
-  String _todayKey() {
-    final now = DateTime.now();
-    final m = now.month.toString().padLeft(2, '0');
-    final d = now.day.toString().padLeft(2, '0');
-    return '${now.year}-$m-$d';
+  /// Returns `YYYY-MM-DD` for [utcDate].
+  String _formatDateKey(DateTime utcDate) {
+    final m = utcDate.month.toString().padLeft(2, '0');
+    final d = utcDate.day.toString().padLeft(2, '0');
+    return '${utcDate.year}-$m-$d';
   }
 
-  /// Stable hash for today: different across years even on the same calendar day.
-  int _dateHash() {
-    final now = DateTime.now();
-    return now.year * 366 + _dayOfYear(now);
+  /// Stable hash for [utcDate]: different across years even on the same
+  /// calendar day, and computed in UTC so DST transitions never shift
+  /// day-of-year arithmetic.
+  int _dateHash(DateTime utcDate) {
+    return utcDate.year * 366 + dayOfYear(utcDate);
   }
 
-  int _dayOfYear(DateTime date) {
-    return date.difference(DateTime(date.year)).inDays + 1;
+  /// 1-based UTC day-of-year for [date], immune to local DST shifts.
+  static int dayOfYear(DateTime date) {
+    final utcDate = DateTime.utc(date.year, date.month, date.day);
+    return utcDate.difference(DateTime.utc(date.year)).inDays + 1;
   }
 }
