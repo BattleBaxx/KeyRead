@@ -97,7 +97,6 @@ class _PracticeCardState extends State<PracticeCard> {
                 for (final chunk in widget.entry.chunks)
                   PhonicsTile(
                     chunk: chunk,
-                    onTap: () {},
                     compact: true,
                   ),
               ],

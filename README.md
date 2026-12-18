@@ -1,13 +1,13 @@
 <h1 align="center">KeyRead</h1>
 
 <p align="center">
-  <b>An offline phonics dictionary for adult readers.</b>
+  <b>An offline-first phonics dictionary for adult readers.</b>
 </p>
 
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Android%207.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white">
   <img alt="Dart" src="https://img.shields.io/badge/dart-3.14%2B-02569B?style=flat-square&logo=dart&logoColor=white">
-  <img alt="Offline" src="https://img.shields.io/badge/network-none-2d9d4f?style=flat-square">
+  <img alt="Offline" src="https://img.shields.io/badge/dictionary%20%26%20tts-offline-2d9d4f?style=flat-square">
   <img alt="State management" src="https://img.shields.io/badge/state-riverpod-1f6feb?style=flat-square">
 </p>
 
@@ -26,11 +26,11 @@
 
 ## Introduction
 
-KeyRead is an offline phonics dictionary for adults learning to read English. Type a word or say it out loud, and it appears as a row of keycaps, one per spoken part. Tap a keycap to hear that part alone; play the word to hear it whole, each keycap lighting up as it is spoken. Silent letters are dimmed, and tricky parts carry a plain-language tip you can hear too.
+KeyRead is an offline-first phonics dictionary for adults learning to read English. Type a word and it appears as a row of keycaps, one per spoken part. Tap a keycap to hear that part alone; play the word to hear it whole, each keycap lighting up as it is spoken. Silent letters are dimmed, and tricky parts carry a plain-language tip you can hear too.
 
-Everything runs on the device. The dictionary is a prebuilt SQLite database opened read-only, speech is synthesized from its IPA strings by a bundled Piper voice through onnxruntime, and voice search is a streaming Zipformer recognizer from sherpa-onnx. The whole app works in airplane mode from the first launch.
+All dictionary lookups and speech synthesis run locally on the device. The dictionary is a prebuilt SQLite database opened read-only, and speech is synthesized from its IPA strings by a bundled Piper voice through onnxruntime. The entire dictionary, TTS playback, Word of the Day, practice flashcards, and streaks work in airplane mode from the first launch (optional AdMob banner ads load only when connected and stay hidden offline).
 
-The interface is light, high-contrast and quiet, written for adults. Nothing is gamified. Bookmarks and history live in their own database, separate from the dictionary, so they survive app updates.
+The interface is light, high-contrast and quiet, written for adults. Bookmarks, lookup history, and daily streaks live in their own database, separate from the dictionary, so they survive app updates.
 
 ## Features
 
@@ -56,19 +56,9 @@ The interface is light, high-contrast and quiet, written for adults. Nothing is 
 
 <table>
   <tr>
-    <td width="60%"><img src="media/voice-search.png" alt="The voice search overlay listening for a word" width="100%"></td>
     <td width="40%">
-      <h3>Voice search</h3>
-      Tap the mic and say a word. The transcript appears live while you speak, and the recognizer stops on its own when you finish. Words that share a pronunciation, like night and knight, are offered as candidates.
-    </td>
-  </tr>
-</table>
-
-<table>
-  <tr>
-    <td width="40%">
-      <h3>Instant search</h3>
-      The search bar autocompletes from the first letters, shortest matches first. The home list keeps everything you look at, plus one-tap bookmarks.
+      <h3>Instant search &amp; daily practice</h3>
+      The search bar autocompletes from the first letters, shortest matches first, with recent history surfaced at the top. The home screen includes Word of the Day, daily streaks, saved bookmarks, and flashcard practice.
     </td>
     <td width="60%"><img src="media/home.png" alt="The home screen with recent words" width="100%"></td>
   </tr>
@@ -83,7 +73,7 @@ The interface is light, high-contrast and quiet, written for adults. Nothing is 
 
 ### Installation
 
-The repository bundles the dictionary, the Piper voice and the recognizer models with the code, so a clone is large (~120 MB) but needs nothing else.
+The repository bundles the dictionary and the Piper voice model with the code, so nothing needs to be downloaded separately.
 
 ```sh
 git clone https://github.com/BattleBaxx/KeyRead.git
@@ -92,16 +82,17 @@ flutter pub get
 flutter run
 ```
 
-On first launch the app copies the database and models out of its asset bundle. Grant the microphone permission when you first tap the mic.
+On first launch the app atomically copies the database and voice model out of its asset bundle.
 
 ## Using the app
 
-1. Type a word and pick a suggestion, or tap the mic and say it out loud.
+1. Type a word and pick a suggestion from the instant search bar.
 2. Tap keycaps to hear single parts. Tricky parts wear a `!` badge and open a tip strip with its own speak button.
 3. Play the word to hear it whole. `0.75x Slow` stretches it without changing the pitch.
 4. Switch pronunciations with the segmented toggle when a word has more than one.
 5. The meaning card at the bottom carries a plain-language definition you can hear.
 6. The bookmark button files the word under Saved; everything you open lands in Recent.
+7. Tap **Practice** on the home screen for a quick 10-card flashcard quiz, or enable daily reminders in Settings.
 
 ## The dictionary
 
@@ -112,7 +103,7 @@ Every entry in the bundled `words.db` carries its full IPA, a meaning written fo
 | `re` | ɹᵻ | |
 | `cei[p]t` | sˈiːt | P is silent here. |
 
-The database holds 25,000 headwords — 25,202 entries once heteronym pronunciations are counted — with 59,291 parts, and 16,906 words contain at least one tricky part. `words.db` is read-only at runtime. Bookmarks and history live in a separate `user_data.db`, so a dictionary update never touches your data.
+The database holds 25,000 headwords — 25,202 entries once heteronym pronunciations are counted — with 59,291 parts, and 16,906 words contain at least one tricky part. `words.db` is read-only at runtime. Bookmarks, history, and streaks live in a separate `user_data.db`, so a dictionary update never touches your data.
 
 ## Architecture
 
@@ -122,16 +113,18 @@ flowchart LR
     P --> R[Words repository] --> D1[(words.db · read-only)]
     P --> B[User database] --> D2[(user_data.db)]
     P --> T[Piper TTS engine] --> O[onnxruntime]
-    P --> A[Voice search] --> S[sherpa-onnx]
 ```
 
 | Directory | Description |
 |---|---|
+| `lib/core/ads` | Adaptive AdMob banner widget with offline-safe retry handling. |
 | `lib/core/audio` | The Piper engine: voice config parsing, IPA-to-ID tokenization, ONNX inference in a background isolate, PCM playback and clip caching. |
-| `lib/core/asr` | The streaming recognizer, PCM conversion, and transcript resolution against the dictionary. |
+| `lib/core/notifications` | Daily local reminder scheduling and settings state. |
+| `lib/core/streak` | Pure daily-open streak computation. |
 | `lib/core/theme` | Colors, typography and keycap styles. |
+| `lib/core/wotd` | Word of the Day selection and caching. |
 | `lib/data` | SQLite databases, repositories and immutable models. |
-| `lib/features` | The screens: word breakdown, the voice search overlay, and the home list. |
+| `lib/features` | The screens: home & bookmarks, word breakdown, practice flashcards, and settings. |
 
 ## Development
 

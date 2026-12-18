@@ -126,5 +126,46 @@ void main() {
 
       expect(entry, isNull);
     });
+
+    test('recovers when cached word ID is missing from database (stale cache)',
+        () async {
+      final fixedNow = DateTime(2026, 6, 15, 10, 0);
+      SharedPreferences.setMockInitialValues({
+        'wotd_date': '2026-06-15',
+        'wotd_word_id': 999999,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final service = WotdService(repository, prefs, clock: () => fixedNow);
+
+      final entry = await service.getWordOfTheDay();
+
+      expect(entry, isNotNull);
+      expect(prefs.getInt('wotd_word_id'), equals(entry!.id));
+      expect(prefs.getString('wotd_date'), '2026-06-15');
+    });
+
+    test('refreshes selection after midnight when clock advances a day',
+        () async {
+      var now = DateTime(2026, 3, 8, 23, 59);
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final service = WotdService(repository, prefs, clock: () => now);
+
+      await service.getWordOfTheDay();
+      expect(prefs.getString('wotd_date'), '2026-03-08');
+
+      // Advance past midnight across a DST transition day.
+      now = DateTime(2026, 3, 9, 0, 1);
+      final nextEntry = await service.getWordOfTheDay();
+      expect(nextEntry, isNotNull);
+      expect(prefs.getString('wotd_date'), '2026-03-09');
+    });
+
+    test('dayOfYear increments strictly by 1 across DST boundary dates', () {
+      expect(WotdService.dayOfYear(DateTime(2026, 3, 8)), 67);
+      expect(WotdService.dayOfYear(DateTime(2026, 3, 9)), 68);
+      expect(WotdService.dayOfYear(DateTime(2026, 11, 1)), 305);
+      expect(WotdService.dayOfYear(DateTime(2026, 11, 2)), 306);
+    });
   });
 }

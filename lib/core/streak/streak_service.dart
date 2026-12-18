@@ -10,7 +10,9 @@ class StreakService {
   static int computeStreak(Set<String> dates, {required DateTime today}) {
     if (dates.isEmpty) return 0;
     int streak = 0;
-    DateTime current = today;
+    // Normalize to UTC midnight so stepping backward by 1 day is immune to
+    // local DST transitions (23-hour / 25-hour days).
+    DateTime current = DateTime.utc(today.year, today.month, today.day);
     while (dates.contains(_dateKey(current))) {
       streak++;
       current = current.subtract(const Duration(days: 1));

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -10,7 +11,7 @@ import 'package:material_ui/material_ui.dart';
 /// and are safe to click while developing. Before publishing, replace them
 /// with your own from https://admob.google.com:
 ///   1. [bannerAdUnitId] here, and
-///   2. the APPLICATION_ID <meta-data> in android/app/src/main/AndroidManifest.xml.
+///   2. the APPLICATION_ID `<meta-data>` in android/app/src/main/AndroidManifest.xml.
 /// Never click your own real ads; AdMob can suspend the account for it.
 abstract final class AdConfig {
   static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
@@ -25,9 +26,9 @@ abstract final class AdConfig {
   }
 }
 
-/// A standard 320x50 Google banner ad. Takes no space until an ad has loaded,
-/// and stays hidden if loading fails (e.g. the phone is offline), so the
-/// offline app keeps working exactly as before without a connection.
+/// An anchored adaptive Google banner ad. Takes no space until an ad has
+/// loaded, stays hidden if loading fails (e.g. offline), and automatically
+/// retries with backoff and when the app resumes.
 class AdBanner extends StatefulWidget {
   const AdBanner({super.key});
 
@@ -35,33 +36,119 @@ class AdBanner extends StatefulWidget {
   State<AdBanner> createState() => _AdBannerState();
 }
 
-class _AdBannerState extends State<AdBanner> {
+class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
+  static const List<Duration> _retryBackoff = [
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+    Duration(seconds: 120),
+  ];
+
   BannerAd? _bannerAd;
+  AdSize? _adSize;
   bool _loaded = false;
+  bool _isLoading = false;
+  int? _lastWidth;
+  int _retryAttempt = 0;
+  Timer? _retryTimer;
 
   @override
   void initState() {
     super.initState();
+    if (AdConfig.isSupported) {
+      WidgetsBinding.instance.addObserver(this);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     if (!AdConfig.isSupported) return;
-    _bannerAd = BannerAd(
+    final width = MediaQuery.sizeOf(context).width.truncate();
+    if (width <= 0 || width == _lastWidth) return;
+    _lastWidth = width;
+    _retryAttempt = 0;
+    _loadAdaptiveAd(width);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_loaded && !_isLoading) {
+      final width = _lastWidth;
+      if (width != null && width > 0) {
+        _retryAttempt = 0;
+        _loadAdaptiveAd(width);
+      }
+    }
+  }
+
+  Future<void> _loadAdaptiveAd(int width) async {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _isLoading = true;
+
+    final previous = _bannerAd;
+    _bannerAd = null;
+    _loaded = false;
+    await previous?.dispose();
+
+    final adaptiveSize =
+        await AdSize.getLargeAnchoredAdaptiveBannerAdSize(width);
+    if (!mounted) {
+      _isLoading = false;
+      return;
+    }
+
+    final size = adaptiveSize ?? AdSize.banner;
+    final ad = BannerAd(
       adUnitId: AdConfig.bannerAdUnitId,
-      size: AdSize.banner,
+      size: size,
       request: const AdRequest(),
       listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => _loaded = true);
+        onAdLoaded: (loadedAd) {
+          _isLoading = false;
+          _retryAttempt = 0;
+          if (!mounted) {
+            loadedAd.dispose();
+            return;
+          }
+          setState(() {
+            _bannerAd = loadedAd as BannerAd;
+            _adSize = size;
+            _loaded = true;
+          });
         },
-        onAdFailedToLoad: (ad, _) {
-          ad.dispose();
-          _bannerAd = null;
-          if (mounted) setState(() => _loaded = false);
+        onAdFailedToLoad: (failedAd, _) {
+          failedAd.dispose();
+          _isLoading = false;
+          if (!mounted) return;
+          setState(() {
+            _bannerAd = null;
+            _loaded = false;
+          });
+          _scheduleRetry(width);
         },
       ),
-    )..load();
+    );
+    _bannerAd = ad;
+    await ad.load();
+  }
+
+  void _scheduleRetry(int width) {
+    if (_retryAttempt >= _retryBackoff.length) return;
+    final delay = _retryBackoff[_retryAttempt++];
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, () {
+      if (!mounted || _loaded || _isLoading) return;
+      _loadAdaptiveAd(width);
+    });
   }
 
   @override
   void dispose() {
+    _retryTimer?.cancel();
+    if (AdConfig.isSupported) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
     _bannerAd?.dispose();
     super.dispose();
   }
@@ -69,14 +156,15 @@ class _AdBannerState extends State<AdBanner> {
   @override
   Widget build(BuildContext context) {
     final ad = _bannerAd;
-    if (ad == null || !_loaded) return const SizedBox.shrink();
+    final size = _adSize ?? ad?.size;
+    if (ad == null || size == null || !_loaded) return const SizedBox.shrink();
     return SafeArea(
       top: false,
       child: Center(
         heightFactor: 1,
         child: SizedBox(
-          width: ad.size.width.toDouble(),
-          height: ad.size.height.toDouble(),
+          width: size.width.toDouble(),
+          height: size.height.toDouble(),
           child: AdWidget(ad: ad),
         ),
       ),

@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/audio/piper_config.dart';
 import 'package:keyread/core/audio/piper_tts_service.dart';
 import 'package:keyread/core/theme/app_theme.dart';
 import 'package:keyread/data/database/user_database.dart';
@@ -34,6 +37,27 @@ class _NoOpPiperTtsServiceNotifier extends PiperTtsServiceNotifier {
   Future<PiperTtsService> build() async {
     throw UnsupportedError('TTS disabled in widget unit tests');
   }
+}
+
+class _TestPiperTtsServiceNotifier extends PiperTtsServiceNotifier {
+  _TestPiperTtsServiceNotifier(this._service);
+
+  final PiperTtsService _service;
+
+  @override
+  Future<PiperTtsService> build() async => _service;
+}
+
+PiperModelConfig _testPiperConfig() {
+  return PiperModelConfig.fromJson(const {
+    'audio': {'sample_rate': 22050},
+    'inference': {'noise_scale': 0.667, 'length_scale': 1.0, 'noise_w': 0.8},
+    'phoneme_id_map': {
+      '_': [0],
+      '^': [1],
+      r'$': [2],
+    },
+  });
 }
 
 class _InMemoryUserDatabase extends UserDatabase {
@@ -82,6 +106,19 @@ class _InMemoryWordsRepository implements WordsRepository {
   @override
   Future<List<WordEntry>> getWord(String word) async {
     return _entriesByWord[word.trim().toLowerCase()] ?? const [];
+  }
+
+  @override
+  Future<Map<String, List<WordEntry>>> getWords(List<String> words) async {
+    final result = <String, List<WordEntry>>{};
+    for (final w in words) {
+      final lower = w.trim().toLowerCase();
+      final entries = _entriesByWord[lower];
+      if (entries != null && entries.isNotEmpty) {
+        result[lower] = entries;
+      }
+    }
+    return result;
   }
 
   @override
@@ -217,6 +254,44 @@ void main() {
         expect(tapped, isTrue);
       },
     );
+
+    testWidgets(
+      'read-only PhonicsTile (onTap: null) lets taps propagate to parent (CR-14)',
+      (tester) async {
+        const chunk = PhonicsChunk(
+          id: 1,
+          entryId: 1,
+          chunkOrder: 0,
+          written: 're',
+          display: 're',
+          ipa: 'ɹᵻ',
+          isTricky: false,
+        );
+
+        var parentTapped = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: Center(
+                child: InkWell(
+                  onTap: () => parentTapped = true,
+                  child: const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: PhonicsTile(chunk: chunk),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.byType(PhonicsTile));
+        await tester.pump();
+
+        expect(parentTapped, isTrue);
+      },
+    );
   });
 
   group('WordBreakdownScreen heteronym switcher & bookmark toggle', () {
@@ -343,6 +418,223 @@ void main() {
         final entries = await wordsRepository.getWord('present');
         expect(entries, hasLength(2));
         expect(entries.first, isA<WordEntry>());
+      },
+    );
+
+    testWidgets(
+      'non-existent word does not record history and hides bookmark button (CR-13)',
+      (tester) async {
+        await tester.pumpWidget(buildHarness('notarealword'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Word not found'), findsOneWidget);
+        expect(find.byKey(const Key('bookmark_toggle_button')), findsNothing);
+        expect(await userDatabase.getRecentHistory(), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'found word records history once (CR-13)',
+      (tester) async {
+        await tester.pumpWidget(buildHarness('receipt'));
+        await tester.pumpAndSettle();
+
+        expect(await userDatabase.getRecentHistory(), ['receipt']);
+      },
+    );
+
+    testWidgets(
+      'stops TTS on heteronym switch and dispose (CR-13)',
+      (tester) async {
+        var releaseCalls = 0;
+        final tts = PiperTtsService.forTesting(
+          config: _testPiperConfig(),
+          pcmSetup: ({required sampleRate, required channelCount}) async {},
+          pcmFeed: (_) async {},
+          pcmRelease: () async => releaseCalls++,
+          synthesizer: (ipa, {required slow}) async => Float32List(2205),
+        );
+        addTearDown(tts.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              wordsRepositoryProvider.overrideWith(
+                () => _TestWordsRepositoryNotifier(wordsRepository),
+              ),
+              userDatabaseProvider.overrideWith(
+                () => _TestUserDatabaseNotifier(userDatabase),
+              ),
+              piperTtsServiceProvider.overrideWith(
+                () => _TestPiperTtsServiceNotifier(tts),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const WordBreakdownScreen(word: 'present'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('play_word_button')));
+        await tester.pump();
+
+        // Switching heteronym stops TTS immediately.
+        await tester.tap(find.byKey(const ValueKey('heteronym_pill_1')));
+        await tester.pump();
+        expect(releaseCalls, 1);
+
+        // Disposing screen stops TTS as well.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle(const Duration(seconds: 2));
+        expect(releaseCalls, 2);
+      },
+    );
+
+    testWidgets(
+      'single-chunk tile tap does not collide with full-word Play activeId (CR-16)',
+      (tester) async {
+        final singleChunkRepo = _InMemoryWordsRepository({
+          'wind': [
+            WordEntry(
+              id: 99,
+              word: 'wind',
+              heteronymLabel: null,
+              fullIpa: 'wˈɪnd',
+              simpleMeaning: 'Moving air.',
+              meaningIpa: 'mˈuːvɪŋ ˈɛɹ',
+              chunks: [
+                PhonicsChunk(
+                  id: 99,
+                  entryId: 99,
+                  chunkOrder: 0,
+                  written: 'wind',
+                  display: 'wind',
+                  ipa: 'wˈɪnd',
+                  isTricky: false,
+                ),
+              ],
+            ),
+          ],
+        });
+
+        final tts = PiperTtsService.forTesting(
+          config: _testPiperConfig(),
+          pcmSetup: ({required sampleRate, required channelCount}) async {},
+          pcmFeed: (_) async {},
+          pcmRelease: () async {},
+          synthesizer: (ipa, {required slow}) async => Float32List(2205),
+        );
+        addTearDown(tts.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              wordsRepositoryProvider.overrideWith(
+                () => _TestWordsRepositoryNotifier(singleChunkRepo),
+              ),
+              userDatabaseProvider.overrideWith(
+                () => _TestUserDatabaseNotifier(userDatabase),
+              ),
+              piperTtsServiceProvider.overrideWith(
+                () => _TestPiperTtsServiceNotifier(tts),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const WordBreakdownScreen(word: 'wind'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tapping the single chunk sets chunk activeId, NOT word activeId.
+        await tester.tap(find.byKey(const ValueKey('phonics_tile_0')));
+        await tester.pump();
+
+        expect(tts.activeId, 'chunk_99_0');
+        // Play button stays "Play" (does not falsely switch to "Playing").
+        expect(find.text('Play'), findsOneWidget);
+        expect(find.text('Playing'), findsNothing);
+
+        // Drain the scheduled clip-clear timer before ending test.
+        await tester.pump(const Duration(seconds: 2));
+      },
+    );
+
+    testWidgets(
+      'clears highlight immediately when TTS is unavailable (CR-16)',
+      (tester) async {
+        await tester.pumpWidget(buildHarness('receipt'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('phonics_tile_0')));
+        await tester.pump();
+
+        // No pending highlight timer should keep the tile in cobalt highlight.
+        final tile = tester.widget<PhonicsTile>(
+          find.byKey(const ValueKey('phonics_tile_0')),
+        );
+        expect(tile.highlight, PhonicsTileHighlight.none);
+      },
+    );
+
+    testWidgets(
+      'tip and meaning playback cancel active tile highlight (CR-16)',
+      (tester) async {
+        final tts = PiperTtsService.forTesting(
+          config: _testPiperConfig(),
+          pcmSetup: ({required sampleRate, required channelCount}) async {},
+          pcmFeed: (_) async {},
+          pcmRelease: () async {},
+          synthesizer: (ipa, {required slow}) async => Float32List(22050),
+        );
+        addTearDown(tts.dispose);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              wordsRepositoryProvider.overrideWith(
+                () => _TestWordsRepositoryNotifier(wordsRepository),
+              ),
+              userDatabaseProvider.overrideWith(
+                () => _TestUserDatabaseNotifier(userDatabase),
+              ),
+              piperTtsServiceProvider.overrideWith(
+                () => _TestPiperTtsServiceNotifier(tts),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const WordBreakdownScreen(word: 'receipt'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap a tile to start cobalt highlight.
+        await tester.tap(find.byKey(const ValueKey('phonics_tile_0')));
+        await tester.pump();
+        expect(
+          tester
+              .widget<PhonicsTile>(find.byKey(const ValueKey('phonics_tile_0')))
+              .highlight,
+          PhonicsTileHighlight.cobalt,
+        );
+
+        // Tap meaning speak button -> clears tile highlight immediately.
+        await tester.tap(find.byKey(const Key('meaning_speak_button')));
+        await tester.pump();
+        expect(
+          tester
+              .widget<PhonicsTile>(find.byKey(const ValueKey('phonics_tile_0')))
+              .highlight,
+          PhonicsTileHighlight.none,
+        );
+
+        // Drain scheduled TTS playback-clear timers.
+        await tester.pump(const Duration(seconds: 3));
       },
     );
   });

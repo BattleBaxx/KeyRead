@@ -59,5 +59,37 @@ void main() {
         1,
       );
     });
+
+    test('handles spring-forward and fall-back DST boundaries without skipping days', () {
+      // Covers US spring-forward (2026-03-08) and non-midnight local time.
+      final springDates = {
+        '2026-03-07',
+        '2026-03-08',
+        '2026-03-09',
+        '2026-03-10',
+      };
+      expect(
+        StreakService.computeStreak(
+          springDates,
+          today: DateTime(2026, 3, 10, 0, 30),
+        ),
+        4,
+      );
+
+      // Covers US fall-back (2026-11-01) and late-evening local time.
+      final fallDates = {
+        '2026-10-31',
+        '2026-11-01',
+        '2026-11-02',
+        '2026-11-03',
+      };
+      expect(
+        StreakService.computeStreak(
+          fallDates,
+          today: DateTime(2026, 11, 3, 23, 45),
+        ),
+        4,
+      );
+    });
   });
 }

@@ -154,6 +154,18 @@ Float32List _synthesizeWithSession(
   }
 }
 
+/// Signature for initializing the platform PCM audio session.
+typedef PcmSetupFn = Future<void> Function({
+  required int sampleRate,
+  required int channelCount,
+});
+
+/// Signature for feeding a PCM16 buffer to the platform audio player.
+typedef PcmFeedFn = Future<void> Function(PcmArrayInt16 buffer);
+
+/// Signature for releasing the platform PCM audio session.
+typedef PcmReleaseFn = Future<void> Function();
+
 /// Offline text-to-speech engine backed by the bundled Piper ONNX model.
 ///
 /// Synthesizes speech directly from IPA strings stored in `words.db` and plays
@@ -162,7 +174,37 @@ Float32List _synthesizeWithSession(
 /// Synthesis runs in a dedicated background isolate (see [_piperWorkerMain])
 /// so the UI isolate never blocks on ONNX inference.
 class PiperTtsService {
-  PiperTtsService._({required this.config});
+  PiperTtsService._({
+    required this.config,
+    PcmSetupFn? pcmSetup,
+    PcmFeedFn? pcmFeed,
+    PcmReleaseFn? pcmRelease,
+    Future<Float32List> Function(String ipa, {required bool slow})?
+        synthesizer,
+  })  : _pcmSetup = pcmSetup ?? FlutterPcmSound.setup,
+        _pcmFeed = pcmFeed ?? FlutterPcmSound.feed,
+        _pcmRelease = pcmRelease ?? FlutterPcmSound.release,
+        _synthesizerOverride = synthesizer;
+
+  /// Creates a [PiperTtsService] with injectable audio/synthesis hooks for
+  /// tests without touching platform channels or loading an ONNX model.
+  @visibleForTesting
+  factory PiperTtsService.forTesting({
+    required PiperModelConfig config,
+    PcmSetupFn? pcmSetup,
+    PcmFeedFn? pcmFeed,
+    PcmReleaseFn? pcmRelease,
+    Future<Float32List> Function(String ipa, {required bool slow})?
+        synthesizer,
+  }) {
+    return PiperTtsService._(
+      config: config,
+      pcmSetup: pcmSetup,
+      pcmFeed: pcmFeed,
+      pcmRelease: pcmRelease,
+      synthesizer: synthesizer,
+    );
+  }
 
   /// Bundled voice model asset names (verified against `assets/tts/`).
   static const String modelFileName = 'en_US-lessac-medium.onnx';
@@ -198,12 +240,17 @@ class PiperTtsService {
   static const Duration _workerStartTimeout = Duration(seconds: 60);
 
   final PiperModelConfig config;
+  final PcmSetupFn _pcmSetup;
+  final PcmFeedFn _pcmFeed;
+  final PcmReleaseFn _pcmRelease;
+  final Future<Float32List> Function(String ipa, {required bool slow})?
+      _synthesizerOverride;
 
   /// Reactive playback state (see [isSpeaking] and [activeId]).
   final ValueNotifier<PiperPlaybackState> playbackState =
       ValueNotifier(const PiperPlaybackState());
 
-  /// The IPA string currently being spoken, or `null` when idle.
+  /// The identifier currently being spoken, or `null` when idle.
   String? get activeId => playbackState.value.activeId;
 
   /// Whether audio is currently playing.
@@ -211,6 +258,8 @@ class PiperTtsService {
 
   int _generation = 0;
   bool _disposed = false;
+  int? _pcmSetupSampleRate;
+  int? _pcmSetupChannelCount;
 
   Isolate? _workerIsolate;
   SendPort? _workerPort;
@@ -236,14 +285,27 @@ class PiperTtsService {
         jsonDecode(await File(configPath).readAsString()) as Map<String, dynamic>;
     final config = PiperModelConfig.fromJson(configJson);
 
-    await FlutterPcmSound.setup(
+    final service = PiperTtsService._(config: config);
+    await service._ensurePcmSetup();
+    await service._startWorker(modelPath, configJson);
+    return service;
+  }
+
+  /// Initializes the PCM audio session once for the current audio parameters.
+  ///
+  /// Subsequent calls with matching parameters are no-ops until [stop] or
+  /// [dispose] releases the session.
+  Future<void> _ensurePcmSetup() async {
+    if (_pcmSetupSampleRate == config.sampleRate &&
+        _pcmSetupChannelCount == channelCount) {
+      return;
+    }
+    await _pcmSetup(
       sampleRate: config.sampleRate,
       channelCount: channelCount,
     );
-
-    final service = PiperTtsService._(config: config);
-    await service._startWorker(modelPath, configJson);
-    return service;
+    _pcmSetupSampleRate = config.sampleRate;
+    _pcmSetupChannelCount = channelCount;
   }
 
   /// Copies the bundled ONNX model and config into [directoryPath] atomically
@@ -410,21 +472,24 @@ class PiperTtsService {
   /// The finalized, silence-padded PCM16 clip is memoized, so repeat taps
   /// (same [ipa] and [slow] flag) play immediately without ONNX inference.
   ///
+  /// Optional [activeId] identifies this utterance in [playbackState] so
+  /// callers can distinguish e.g. full-word playback from a single-chunk tap
+  /// even when both share the same IPA string. Defaults to [ipa].
+  ///
   /// Returns the real playback length of the clip (padding included), or
   /// `null` when a newer utterance superseded this one before it started.
-  Future<Duration?> speakIpa(String ipa, {bool slow = false}) async {
+  Future<Duration?> speakIpa(
+    String ipa, {
+    bool slow = false,
+    String? activeId,
+  }) async {
     final generation = ++_generation;
-    _setPlayback(activeId: ipa, isSpeaking: true);
+    _setPlayback(activeId: activeId ?? ipa, isSpeaking: true);
 
     final cacheKey = PcmBufferCache.keyFor(ipa, slow: slow);
     Int16List pcm;
     try {
-      // Re-arming the PCM stream clears the queue and drops any in-flight
-      // audio, so rapid keycap taps stay responsive.
-      await FlutterPcmSound.setup(
-        sampleRate: config.sampleRate,
-        channelCount: channelCount,
-      );
+      await _ensurePcmSetup();
 
       if (_generation != generation) return null;
       final cached = _pcmCache[cacheKey];
@@ -433,7 +498,10 @@ class PiperTtsService {
       } else {
         // Inference runs in the worker isolate; awaiting its reply does not
         // block the UI isolate.
-        final samples = await _synthesizeViaWorker(ipa, slow: slow);
+        final synthesizer = _synthesizerOverride;
+        final samples = synthesizer != null
+            ? await synthesizer(ipa, slow: slow)
+            : await _synthesizeViaWorker(ipa, slow: slow);
         if (_generation != generation) return null;
 
         // Pad with configurable silence so onsets/offsets are never clipped.
@@ -448,7 +516,7 @@ class PiperTtsService {
 
       final bytes = pcm16ToLittleEndianBytes(pcm);
 
-      await FlutterPcmSound.feed(PcmArrayInt16(bytes: ByteData.sublistView(bytes)));
+      await _pcmFeed(PcmArrayInt16(bytes: ByteData.sublistView(bytes)));
     } catch (error) {
       debugPrint('PiperTtsService.speakIpa failed for "$ipa": $error');
       // Never leave the UI highlighting a failed utterance; reset the state
@@ -474,8 +542,12 @@ class PiperTtsService {
   /// Stops playback immediately.
   Future<void> stop() async {
     _generation++;
-    await FlutterPcmSound.release();
-    _setPlayback(activeId: null, isSpeaking: false);
+    _pcmSetupSampleRate = null;
+    _pcmSetupChannelCount = null;
+    await _pcmRelease();
+    if (!_disposed) {
+      _setPlayback(activeId: null, isSpeaking: false);
+    }
   }
 
   void _setPlayback({String? activeId, required bool isSpeaking}) {
@@ -516,7 +588,9 @@ class PiperTtsService {
       port?.close();
     });
 
-    FlutterPcmSound.release().ignore();
+    _pcmSetupSampleRate = null;
+    _pcmSetupChannelCount = null;
+    _pcmRelease().ignore();
     playbackState.dispose();
   }
 }

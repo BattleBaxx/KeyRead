@@ -514,4 +514,73 @@ void main() {
       expect(prefs.getInt(PiperTtsService.modelVersionKey), isNull);
     });
   });
+
+  group('PiperTtsService PCM setup lifecycle & activeId (CR-10 / CR-16)', () {
+    test('calls pcmSetup once across repeated speakIpa calls until stop()',
+        () async {
+      var setupCalls = 0;
+      var releaseCalls = 0;
+      var feedCalls = 0;
+
+      final service = PiperTtsService.forTesting(
+        config: config,
+        pcmSetup: ({required sampleRate, required channelCount}) async {
+          setupCalls++;
+          expect(sampleRate, config.sampleRate);
+          expect(channelCount, PiperTtsService.channelCount);
+        },
+        pcmFeed: (_) async => feedCalls++,
+        pcmRelease: () async => releaseCalls++,
+        synthesizer: (ipa, {required slow}) async => Float32List(100),
+      );
+      addTearDown(service.dispose);
+
+      await service.speakIpa('hi', activeId: 'chunk_1_0');
+      expect(setupCalls, 1);
+      expect(feedCalls, 1);
+      expect(service.activeId, 'chunk_1_0');
+
+      // Second utterance reuses initialized session without calling setup again.
+      await service.speakIpa('hi', activeId: 'word_1');
+      expect(setupCalls, 1);
+      expect(feedCalls, 2);
+      expect(service.activeId, 'word_1');
+
+      // stop() releases the session and resets the setup guard.
+      await service.stop();
+      expect(releaseCalls, 1);
+      expect(service.isSpeaking, isFalse);
+      expect(service.activeId, isNull);
+
+      // Next utterance re-runs setup once.
+      await service.speakIpa('hi');
+      expect(setupCalls, 2);
+      expect(service.activeId, 'hi');
+    });
+
+    test('retries pcmSetup on next utterance if initial setup fails', () async {
+      var setupAttempts = 0;
+
+      final service = PiperTtsService.forTesting(
+        config: config,
+        pcmSetup: ({required sampleRate, required channelCount}) async {
+          setupAttempts++;
+          if (setupAttempts == 1) {
+            throw StateError('audio session busy');
+          }
+        },
+        pcmFeed: (_) async {},
+        pcmRelease: () async {},
+        synthesizer: (ipa, {required slow}) async => Float32List(100),
+      );
+      addTearDown(service.dispose);
+
+      await expectLater(service.speakIpa('hi'), throwsStateError);
+      expect(setupAttempts, 1);
+      expect(service.isSpeaking, isFalse);
+
+      await service.speakIpa('hi');
+      expect(setupAttempts, 2);
+    });
+  });
 }

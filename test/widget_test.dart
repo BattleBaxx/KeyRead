@@ -6,6 +6,7 @@ import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
 import 'package:keyread/features/bookmarks/bookmarks_provider.dart';
 import 'package:keyread/features/bookmarks/bookmarks_screen.dart';
+import 'package:keyread/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Stub [UserDatabase] used in widget tests — all operations are no-ops so
@@ -93,5 +94,32 @@ void main() {
     expect(find.text('KeyRead'), findsOneWidget);
     expect(find.text('receipt'), findsOneWidget);
     expect(find.text('re · ceipt'), findsOneWidget);
+  });
+
+  testWidgets('KeyReadApp displays initialization error details and retries (CR-18)',
+      (WidgetTester tester) async {
+    var attempts = 0;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appInitializationProvider.overrideWith((ref) async {
+            attempts++;
+            throw StateError('Simulated disk full error');
+          }),
+        ],
+        child: const KeyReadApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not initialize offline data'), findsOneWidget);
+    expect(find.byKey(const Key('init_error_details')), findsOneWidget);
+    expect(find.textContaining('Simulated disk full error'), findsOneWidget);
+    expect(attempts, 1);
+
+    await tester.tap(find.text('Try Again'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
   });
 }
