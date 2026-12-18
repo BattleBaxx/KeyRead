@@ -1,0 +1,101 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/data/database/user_database.dart';
+import 'package:keyread/features/progress/progress_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  sqfliteFfiInit();
+
+  late Database raw;
+  late UserDatabase db;
+
+  setUp(() async {
+    raw = await databaseFactoryFfi.openDatabase(
+      inMemoryDatabasePath,
+      options: OpenDatabaseOptions(
+        version: 2,
+        onCreate: (database, version) async {
+          await database.execute(UserDatabase.createBookmarksTableSql);
+          await database.execute(UserDatabase.createHistoryTableSql);
+          await database.execute(UserDatabase.createActivityDaysTableSql);
+        },
+      ),
+    );
+    db = UserDatabase(database: raw);
+  });
+
+  tearDown(() async {
+    await db.close();
+  });
+
+  group('buildProgressStats', () {
+    test('returns all zeros for empty database', () async {
+      final stats = await buildProgressStats(db);
+      expect(stats.wordsExplored, 0);
+      expect(stats.wordsSaved, 0);
+      expect(stats.currentStreak, 0);
+      expect(stats.totalActiveDays, 0);
+      expect(stats.weekActivity, hasLength(7));
+      expect(stats.weekActivity.every((v) => v == false), isTrue);
+    });
+
+    test('counts history entries', () async {
+      await db.recordHistory('apple');
+      await db.recordHistory('banana');
+      await db.recordHistory('cherry');
+      final stats = await buildProgressStats(db);
+      expect(stats.wordsExplored, 3);
+    });
+
+    test('counts bookmarks', () async {
+      await db.toggleBookmark('apple');
+      await db.toggleBookmark('banana');
+      final stats = await buildProgressStats(db);
+      expect(stats.wordsSaved, 2);
+    });
+
+    test('computes streak from activity_days', () async {
+      await db.recordAppOpen(); // today
+      final stats = await buildProgressStats(db);
+      expect(stats.currentStreak, 1);
+    });
+
+    test('counts total active days', () async {
+      await db.recordAppOpen();
+      final stats = await buildProgressStats(db);
+      expect(stats.totalActiveDays, 1);
+    });
+
+    test('weekActivity has 7 elements', () async {
+      final stats = await buildProgressStats(db);
+      expect(stats.weekActivity, hasLength(7));
+    });
+
+    test('weekActivity marks today as active after recordAppOpen', () async {
+      await db.recordAppOpen();
+      final stats = await buildProgressStats(db);
+      final todayIndex = DateTime.now().weekday - 1; // Monday=0
+      expect(stats.weekActivity[todayIndex], isTrue);
+    });
+
+    test('computes weekActivity cleanly across DST spring-forward boundary',
+        () async {
+      // 2026-03-10 is Tuesday; Monday is 2026-03-09 (after US DST on 2026-03-08).
+      await raw.insert(UserDatabase.activityDaysTable, {'date': '2026-03-08'});
+      await raw.insert(UserDatabase.activityDaysTable, {'date': '2026-03-09'});
+      await raw.insert(UserDatabase.activityDaysTable, {'date': '2026-03-10'});
+
+      final stats = await buildProgressStats(
+        db,
+        today: DateTime(2026, 3, 10, 0, 30),
+      );
+
+      expect(stats.currentStreak, 3);
+      expect(stats.totalActiveDays, 3);
+      expect(
+        stats.weekActivity,
+        [true, true, false, false, false, false, false],
+      );
+    });
+  });
+}
