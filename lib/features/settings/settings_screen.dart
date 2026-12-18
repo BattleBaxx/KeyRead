@@ -7,6 +7,7 @@ import '../../core/notifications/reminder_settings_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../data/database/user_database.dart';
 import '../bookmarks/bookmarks_provider.dart';
+import '../onboarding/onboarding_screen.dart';
 
 /// iOS-style grouped settings screen. Pushed from [BookmarksScreen._buildHeader]
 /// via a [MaterialPageRoute]. All changes are applied immediately — no save
@@ -194,9 +195,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   // ── Section 3: About ──────────────────────────────────────
                   const _SectionLabel('About'),
                   const SizedBox(height: AppSpacing.gutterXs),
-                  const _GroupCard(
+                  _GroupCard(
                     children: [
-                      _InfoRow(label: 'Version', value: '1.0.0'),
+                      _TapRow(
+                        key: const Key('replay_tutorial_row'),
+                        label: 'Replay tutorial',
+                        value: '',
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const OnboardingScreen(isReplay: true),
+                            ),
+                          );
+                        },
+                      ),
+                      const _RowDivider(),
+                      const _InfoRow(label: 'Version', value: '1.0.0'),
                     ],
                   ),
 
