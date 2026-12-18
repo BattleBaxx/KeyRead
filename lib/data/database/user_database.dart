@@ -13,7 +13,8 @@ class UserDatabase {
   /// When [database] is supplied it is used directly (useful for tests);
   /// otherwise [open] provisions a new `user_data.db` in the app databases
   /// directory.
-  UserDatabase({Database? database}) : _database = database;
+  UserDatabase({Database? database})
+      : _openFuture = database != null ? Future<Database>.value(database) : null;
 
   /// File name used on disk (`<databasesPath>/user_data.db`).
   static const String fileName = 'user_data.db';
@@ -39,20 +40,22 @@ class UserDatabase {
   static const String createActivityDaysTableSql =
       'CREATE TABLE activity_days (date TEXT PRIMARY KEY)';
 
-  Database? _database;
+  Future<Database>? _openFuture;
 
   /// Opens the user database, creating its tables on first run.
+  ///
+  /// Concurrent callers all await the same [Future], preventing duplicate
+  /// database instances from being opened and leaked.
   ///
   /// Version history:
   /// - v1: bookmarks, history
   /// - v2: added activity_days
-  Future<Database> open() async {
-    final existing = _database;
-    if (existing != null) return existing;
+  Future<Database> open() => _openFuture ??= _open();
 
+  Future<Database> _open() async {
     final databasesPath = await getDatabasesPath();
     final dbPath = p.join(databasesPath, fileName);
-    final database = await openDatabase(
+    return openDatabase(
       dbPath,
       version: 2,
       onCreate: (db, version) async {
@@ -66,36 +69,42 @@ class UserDatabase {
         }
       },
     );
-    _database = database;
-    return database;
   }
 
   /// Closes the underlying database if it is open.
   Future<void> close() async {
-    final database = _database;
-    _database = null;
-    await database?.close();
+    final future = _openFuture;
+    _openFuture = null;
+    if (future == null) return;
+    final database = await future;
+    await database.close();
   }
 
   /// Toggles [word]'s bookmark state.
   ///
   /// Returns the new state: `true` when the word is now bookmarked, `false`
   /// when it was removed.
+  ///
+  /// The delete-then-insert pair is wrapped in a transaction so concurrent
+  /// toggles for the same word cannot both see `removed == 0` and double-
+  /// insert.
   Future<bool> toggleBookmark(String word) async {
     final db = await open();
-    final removed = await db.delete(
-      bookmarksTable,
-      where: 'word = ?',
-      whereArgs: [word],
-    );
-    if (removed > 0) return false;
+    return db.transaction<bool>((txn) async {
+      final removed = await txn.delete(
+        bookmarksTable,
+        where: 'word = ?',
+        whereArgs: [word],
+      );
+      if (removed > 0) return false;
 
-    await db.insert(
-      bookmarksTable,
-      {'word': word, 'created_at': DateTime.now().millisecondsSinceEpoch},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    return true;
+      await txn.insert(
+        bookmarksTable,
+        {'word': word, 'created_at': DateTime.now().millisecondsSinceEpoch},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      return true;
+    });
   }
 
   /// Whether [word] is currently bookmarked.
