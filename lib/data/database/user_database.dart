@@ -2,7 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Persists user bookmarks and recent history in a dedicated `user_data.db`.
+/// Persists user bookmarks, recent history, and daily activity in a dedicated
+/// `user_data.db`.
 ///
 /// This is kept separate from the read-only bundled `words.db` so that app
 /// updates can replace `words.db` without ever touching user state.
@@ -12,7 +13,7 @@ class UserDatabase {
   /// When [database] is supplied it is used directly (useful for tests);
   /// otherwise [open] provisions a new `user_data.db` in the app databases
   /// directory.
-  UserDatabase({this._database});
+  UserDatabase({Database? database}) : _database = database;
 
   /// File name used on disk (`<databasesPath>/user_data.db`).
   static const String fileName = 'user_data.db';
@@ -23,6 +24,9 @@ class UserDatabase {
   /// Name of the history table.
   static const String historyTable = 'history';
 
+  /// Name of the activity days table.
+  static const String activityDaysTable = 'activity_days';
+
   /// DDL for the bookmarks table.
   static const String createBookmarksTableSql =
       'CREATE TABLE bookmarks (word TEXT PRIMARY KEY, created_at INTEGER NOT NULL)';
@@ -31,9 +35,17 @@ class UserDatabase {
   static const String createHistoryTableSql =
       'CREATE TABLE history (word TEXT PRIMARY KEY, last_viewed_at INTEGER NOT NULL)';
 
+  /// DDL for the activity days table.
+  static const String createActivityDaysTableSql =
+      'CREATE TABLE activity_days (date TEXT PRIMARY KEY)';
+
   Database? _database;
 
   /// Opens the user database, creating its tables on first run.
+  ///
+  /// Version history:
+  /// - v1: bookmarks, history
+  /// - v2: added activity_days
   Future<Database> open() async {
     final existing = _database;
     if (existing != null) return existing;
@@ -42,10 +54,16 @@ class UserDatabase {
     final dbPath = p.join(databasesPath, fileName);
     final database = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onCreate: (db, version) async {
         await db.execute(createBookmarksTableSql);
         await db.execute(createHistoryTableSql);
+        await db.execute(createActivityDaysTableSql);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(createActivityDaysTableSql);
+        }
       },
     );
     _database = database;
@@ -124,6 +142,33 @@ class UserDatabase {
       limit: limit,
     );
     return rows.map((row) => row['word'] as String).toList();
+  }
+
+  /// Records that the app was opened today.
+  ///
+  /// Uses INSERT OR IGNORE so calling this multiple times on the same day
+  /// is a safe no-op.
+  Future<void> recordAppOpen() async {
+    final db = await open();
+    final today = _todayKey();
+    await db.rawInsert(
+      'INSERT OR IGNORE INTO $activityDaysTable (date) VALUES (?)',
+      [today],
+    );
+  }
+
+  /// Returns all stored activity dates as a set of YYYY-MM-DD strings.
+  Future<Set<String>> getAllActivityDates() async {
+    final db = await open();
+    final rows = await db.query(activityDaysTable, columns: ['date']);
+    return rows.map((row) => row['date'] as String).toSet();
+  }
+
+  static String _todayKey() {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$m-$d';
   }
 }
 
