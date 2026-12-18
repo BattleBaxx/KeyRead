@@ -161,6 +161,9 @@ class _InMemoryWordsRepository implements WordsRepository {
     int limit = 40,
   }) async =>
       [];
+
+  @override
+  Future<List<WordEntry>> getRandomTrickyWords(int count) async => [];
 }
 
 void main() {

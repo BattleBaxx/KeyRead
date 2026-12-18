@@ -43,6 +43,9 @@ class _FakePatternWordsRepository implements WordsRepository {
   Future<List<WordEntry>> getRandomFilteredWords(int count) async => const [];
 
   @override
+  Future<List<WordEntry>> getRandomTrickyWords(int count) async => const [];
+
+  @override
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async =>
       const [];
 }

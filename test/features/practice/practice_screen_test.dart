@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/theme/app_theme.dart';
+import 'package:keyread/data/database/user_database.dart';
 import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
 import 'package:keyread/data/repositories/words_repository.dart';
@@ -10,9 +11,14 @@ import 'package:keyread/features/word_breakdown/widgets/phonics_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _FakePracticeWordsRepository implements WordsRepository {
-  _FakePracticeWordsRepository(this._words, {this.shouldThrow = false});
+  _FakePracticeWordsRepository(
+    this._words, {
+    List<WordEntry>? trickyWords,
+    this.shouldThrow = false,
+  }) : _trickyWords = trickyWords ?? const [];
 
   final List<WordEntry> _words;
+  final List<WordEntry> _trickyWords;
   final bool shouldThrow;
 
   @override
@@ -29,9 +35,26 @@ class _FakePracticeWordsRepository implements WordsRepository {
       const [];
 
   @override
+  Future<List<WordEntry>> getRandomTrickyWords(int count) async {
+    if (shouldThrow) throw StateError('Database error');
+    return _trickyWords.take(count).toList();
+  }
+
+  @override
   Future<List<WordEntry>> getWord(String word) async => const [];
   @override
-  Future<Map<String, List<WordEntry>>> getWords(List<String> words) async => {};
+  Future<Map<String, List<WordEntry>>> getWords(List<String> words) async {
+    final lowerSet = words.map((w) => w.toLowerCase()).toSet();
+    final map = <String, List<WordEntry>>{};
+    for (final entry in [..._words, ..._trickyWords]) {
+      final key = entry.word.toLowerCase();
+      if (lowerSet.contains(key)) {
+        map.putIfAbsent(key, () => []).add(entry);
+      }
+    }
+    return map;
+  }
+
   @override
   Future<List<WordEntry>> getHomophonesByIpa(String fullIpa) async => const [];
   @override
@@ -43,6 +66,45 @@ class _FakePracticeWordsRepository implements WordsRepository {
   @override
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async =>
       const [];
+}
+
+class _FakeUserDatabase extends UserDatabase {
+  _FakeUserDatabase({
+    this.bookmarks = const [],
+    this.dueWords = const [],
+  });
+
+  final List<String> bookmarks;
+  final List<String> dueWords;
+  final List<({String word, bool gotIt})> recorded = [];
+
+  @override
+  Future<List<String>> getBookmarks() async => bookmarks;
+
+  @override
+  Future<List<String>> getDueReviewWords({
+    int limit = 10,
+    DateTime? now,
+  }) async =>
+      dueWords.take(limit).toList();
+
+  @override
+  Future<void> recordPracticeResult(
+    String word, {
+    required bool gotIt,
+    DateTime? now,
+  }) async {
+    recorded.add((word: word, gotIt: gotIt));
+  }
+}
+
+class _FakeUserDatabaseNotifier extends UserDatabaseNotifier {
+  _FakeUserDatabaseNotifier(this._db);
+
+  final UserDatabase _db;
+
+  @override
+  Future<UserDatabase> build() async => _db;
 }
 
 class _FakeWordsRepositoryNotifier extends WordsRepositoryNotifier {
@@ -158,6 +220,40 @@ void main() {
       await tester.tap(find.byKey(const Key('practice_didnt_get_it')));
       await tester.pump();
       expect(didntGetItCount, 1);
+
+      // Play button is hidden when onPlay is null.
+      expect(find.byKey(const Key('practice_play_button')), findsNothing);
+    });
+
+    testWidgets('shows play button only when onPlay is provided and invokes it',
+        (tester) async {
+      var playCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: PracticeCard(
+              entry: _sampleWords.first,
+              onGotIt: () {},
+              onDidntGetIt: () {},
+              onPlay: () => playCalls++,
+            ),
+          ),
+        ),
+      );
+
+      // Hidden on front face.
+      expect(find.byKey(const Key('practice_play_button')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('practice_card_tap')));
+      await tester.pumpAndSettle();
+
+      final playButton = find.byKey(const Key('practice_play_button'));
+      expect(playButton, findsOneWidget);
+      await tester.tap(playButton);
+      await tester.pump();
+      expect(playCalls, 1);
     });
   });
 
@@ -247,6 +343,125 @@ void main() {
       expect(find.text('Could not load practice words'), findsOneWidget);
       expect(find.text('Please try again later.'), findsOneWidget);
       expect(find.byKey(const Key('practice_error_done')), findsOneWidget);
+    });
+
+    testWidgets('switches between Random, Due, Saved, and Tricky decks',
+        (tester) async {
+      final trickyWord = WordEntry(
+        id: 3,
+        word: 'receipt',
+        heteronymLabel: null,
+        fullIpa: 'ɹᵻsˈiːt',
+        simpleMeaning: 'Proof of payment.',
+        meaningIpa: 'pɹuːf',
+        chunks: [
+          PhonicsChunk(
+            id: 5,
+            entryId: 3,
+            chunkOrder: 0,
+            written: 'ceipt',
+            display: 'cei[p]t',
+            ipa: 'sˈiːt',
+            isTricky: true,
+          ),
+        ],
+      );
+      final userDb = _FakeUserDatabase(
+        bookmarks: ['castle'],
+        dueWords: ['castle', 'island'],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _FakeWordsRepositoryNotifier(
+                _FakePracticeWordsRepository(
+                  _sampleWords,
+                  trickyWords: [trickyWord],
+                ),
+              ),
+            ),
+            userDatabaseProvider.overrideWith(
+              () => _FakeUserDatabaseNotifier(userDb),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const PracticeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Default deck is Random.
+      expect(find.text('island'), findsOneWidget);
+      expect(
+        find.byKey(const Key('practice_deck_random')),
+        findsOneWidget,
+      );
+
+      // Switch to Due deck (preserves due order: castle then island).
+      await tester.tap(find.byKey(const Key('practice_deck_dueReview')));
+      await tester.pumpAndSettle();
+      expect(find.text('castle'), findsOneWidget);
+      expect(find.text('1 / 2'), findsOneWidget);
+
+      // Rate the card and confirm SRS result is recorded.
+      await tester.tap(find.byKey(const Key('practice_card_tap')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('practice_got_it')));
+      await tester.pumpAndSettle();
+      expect(userDb.recorded, [(word: 'castle', gotIt: true)]);
+
+      // Switch to Saved deck (bookmarks: castle).
+      await tester.tap(find.byKey(const Key('practice_deck_saved')));
+      await tester.pumpAndSettle();
+      expect(find.text('castle'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+
+      // Switch to Tricky deck.
+      await tester.tap(find.byKey(const Key('practice_deck_tricky')));
+      await tester.pumpAndSettle();
+      expect(find.text('receipt'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+    });
+
+    testWidgets('shows deck-specific empty messages for Due, Saved, and Tricky',
+        (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _FakeWordsRepositoryNotifier(
+                _FakePracticeWordsRepository(const []),
+              ),
+            ),
+            userDatabaseProvider.overrideWith(
+              () => _FakeUserDatabaseNotifier(_FakeUserDatabase()),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const PracticeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No words available'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('practice_deck_dueReview')));
+      await tester.pumpAndSettle();
+      expect(find.text('No words due for review'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('practice_deck_saved')));
+      await tester.pumpAndSettle();
+      expect(find.text('No saved words yet'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('practice_deck_tricky')));
+      await tester.pumpAndSettle();
+      expect(find.text('No tricky words available'), findsOneWidget);
     });
   });
 }

@@ -11,6 +11,7 @@ class ProgressStats {
     required this.currentStreak,
     required this.totalActiveDays,
     required this.weekActivity,
+    this.wordsMastered = 0,
   });
 
   /// Total unique words looked up (history table count).
@@ -28,6 +29,9 @@ class ProgressStats {
   /// 7-element list for the current week (Monday=index 0 … Sunday=index 6).
   /// `true` means the user was active that day.
   final List<bool> weekActivity;
+
+  /// Total practiced words with a correct streak of 2 or more.
+  final int wordsMastered;
 }
 
 /// Builds [ProgressStats] from the given [UserDatabase].
@@ -40,6 +44,7 @@ Future<ProgressStats> buildProgressStats(
 }) async {
   final historyCount = await db.getHistoryCount();
   final bookmarkCount = await db.getBookmarkCount();
+  final masteredCount = await db.getMasteredCount();
   final allDates = await db.getAllActivityDates();
   final refDate = today ?? DateTime.now();
   final streak = StreakService.computeStreak(allDates, today: refDate);
@@ -61,6 +66,7 @@ Future<ProgressStats> buildProgressStats(
     currentStreak: streak,
     totalActiveDays: allDates.length,
     weekActivity: weekActivity,
+    wordsMastered: masteredCount,
   );
 }
 

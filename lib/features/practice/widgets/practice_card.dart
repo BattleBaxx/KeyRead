@@ -15,11 +15,13 @@ class PracticeCard extends StatefulWidget {
     required this.entry,
     required this.onGotIt,
     required this.onDidntGetIt,
+    this.onPlay,
   });
 
   final WordEntry entry;
   final VoidCallback onGotIt;
   final VoidCallback onDidntGetIt;
+  final VoidCallback? onPlay;
 
   @override
   State<PracticeCard> createState() => _PracticeCardState();
@@ -85,9 +87,31 @@ class _PracticeCardState extends State<PracticeCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              widget.entry.word,
-              style: AppTypography.headlineSm,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.entry.word,
+                    style: AppTypography.headlineSm,
+                  ),
+                ),
+                if (widget.onPlay != null) ...[
+                  const SizedBox(width: AppSpacing.gutterSm),
+                  KeycapButton(
+                    key: const Key('practice_play_button'),
+                    variant: KeycapVariant.cobalt,
+                    width: 44,
+                    height: 44,
+                    semanticLabel: 'Play ${widget.entry.word}',
+                    onTap: widget.onPlay,
+                    child: const Icon(
+                      Icons.volume_up,
+                      color: AppColors.lightOnPrimary,
+                      size: 20,
+                    ),
+                  ),
+                ],
+              ],
             ),
             const SizedBox(height: AppSpacing.gutterSm),
             Wrap(

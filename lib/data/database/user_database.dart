@@ -28,6 +28,9 @@ class UserDatabase {
   /// Name of the activity days table.
   static const String activityDaysTable = 'activity_days';
 
+  /// Name of the practice progress table.
+  static const String practiceProgressTable = 'practice_progress';
+
   /// DDL for the bookmarks table.
   static const String createBookmarksTableSql =
       'CREATE TABLE bookmarks (word TEXT PRIMARY KEY, created_at INTEGER NOT NULL)';
@@ -40,6 +43,17 @@ class UserDatabase {
   static const String createActivityDaysTableSql =
       'CREATE TABLE activity_days (date TEXT PRIMARY KEY)';
 
+  /// DDL for the practice progress table.
+  static const String createPracticeProgressTableSql =
+      'CREATE TABLE practice_progress ('
+      'word TEXT PRIMARY KEY, '
+      'correct_count INTEGER NOT NULL DEFAULT 0, '
+      'miss_count INTEGER NOT NULL DEFAULT 0, '
+      'streak INTEGER NOT NULL DEFAULT 0, '
+      'next_review_at INTEGER NOT NULL DEFAULT 0, '
+      'last_reviewed_at INTEGER NOT NULL DEFAULT 0'
+      ')';
+
   Future<Database>? _openFuture;
 
   /// Opens the user database, creating its tables on first run.
@@ -50,6 +64,7 @@ class UserDatabase {
   /// Version history:
   /// - v1: bookmarks, history
   /// - v2: added activity_days
+  /// - v3: added practice_progress
   Future<Database> open() => _openFuture ??= _open();
 
   Future<Database> _open() async {
@@ -57,15 +72,19 @@ class UserDatabase {
     final dbPath = p.join(databasesPath, fileName);
     return openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onCreate: (db, version) async {
         await db.execute(createBookmarksTableSql);
         await db.execute(createHistoryTableSql);
         await db.execute(createActivityDaysTableSql);
+        await db.execute(createPracticeProgressTableSql);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await db.execute(createActivityDaysTableSql);
+        }
+        if (oldVersion < 3) {
+          await db.execute(createPracticeProgressTableSql);
         }
       },
     );
@@ -199,6 +218,101 @@ class UserDatabase {
     final db = await open();
     final result = await db.rawQuery(
       'SELECT COUNT(*) as c FROM $bookmarksTable',
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  /// Records a practice result for [word] and updates its spaced-repetition
+  /// schedule.
+  ///
+  /// When [gotIt] is `true`, increments `correct_count` and `streak`, then
+  /// schedules `next_review_at` using intervals of 1, 3, 7, and 14 days for
+  /// streaks 1, 2, 3, and 4+. When `false`, increments `miss_count`, resets
+  /// `streak` to 0, and marks the word due immediately.
+  Future<void> recordPracticeResult(
+    String word, {
+    required bool gotIt,
+    DateTime? now,
+  }) async {
+    final normalized = word.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+
+    final refNow = now ?? DateTime.now();
+    final nowMs = refNow.millisecondsSinceEpoch;
+    final db = await open();
+
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        practiceProgressTable,
+        where: 'word = ?',
+        whereArgs: [normalized],
+        limit: 1,
+      );
+      final existing = rows.isNotEmpty ? rows.first : null;
+      var correctCount = (existing?['correct_count'] as int?) ?? 0;
+      var missCount = (existing?['miss_count'] as int?) ?? 0;
+      var streak = (existing?['streak'] as int?) ?? 0;
+
+      final int nextReviewAt;
+      if (gotIt) {
+        correctCount++;
+        streak++;
+        final Duration interval;
+        if (streak == 1) {
+          interval = const Duration(days: 1);
+        } else if (streak == 2) {
+          interval = const Duration(days: 3);
+        } else if (streak == 3) {
+          interval = const Duration(days: 7);
+        } else {
+          interval = const Duration(days: 14);
+        }
+        nextReviewAt = refNow.add(interval).millisecondsSinceEpoch;
+      } else {
+        missCount++;
+        streak = 0;
+        nextReviewAt = nowMs;
+      }
+
+      await txn.insert(
+        practiceProgressTable,
+        {
+          'word': normalized,
+          'correct_count': correctCount,
+          'miss_count': missCount,
+          'streak': streak,
+          'next_review_at': nextReviewAt,
+          'last_reviewed_at': nowMs,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  /// Words whose next scheduled review is due at or before [now], ordered by
+  /// most overdue first, then highest miss count.
+  Future<List<String>> getDueReviewWords({
+    int limit = 10,
+    DateTime? now,
+  }) async {
+    final refNowMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    final db = await open();
+    final rows = await db.query(
+      practiceProgressTable,
+      columns: ['word'],
+      where: 'next_review_at <= ?',
+      whereArgs: [refNowMs],
+      orderBy: 'next_review_at ASC, miss_count DESC',
+      limit: limit,
+    );
+    return rows.map((row) => row['word'] as String).toList();
+  }
+
+  /// Total number of practiced words considered mastered (`streak >= 2`).
+  Future<int> getMasteredCount() async {
+    final db = await open();
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) as c FROM $practiceProgressTable WHERE streak >= 2',
     );
     return Sqflite.firstIntValue(result) ?? 0;
   }

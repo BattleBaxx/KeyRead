@@ -127,6 +127,15 @@ class _ProgressBody extends StatelessWidget {
                 ],
               ),
 
+              const SizedBox(height: AppSpacing.gutterMd),
+              _StatCard(
+                value: stats.wordsMastered,
+                label: 'Words Mastered',
+                icon: Icons.school,
+                iconColor: AppColors.emeraldActive,
+                iconBgColor: AppColors.emeraldTint,
+              ),
+
               const SizedBox(height: AppSpacing.section),
 
               // Weekly activity

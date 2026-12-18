@@ -11,6 +11,7 @@ void main() {
     currentStreak: 5,
     totalActiveDays: 18,
     weekActivity: [true, true, false, true, false, false, false],
+    wordsMastered: 7,
   );
 
   Widget buildApp({ProgressStats stats = testStats}) {
@@ -22,7 +23,7 @@ void main() {
     );
   }
 
-  testWidgets('renders all four stat labels', (tester) async {
+  testWidgets('renders all five stat labels', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
@@ -30,6 +31,7 @@ void main() {
     expect(find.text('Words Saved'), findsOneWidget);
     expect(find.text('Day Streak'), findsOneWidget);
     expect(find.text('Active Days'), findsOneWidget);
+    expect(find.text('Words Mastered'), findsOneWidget);
   });
 
   testWidgets('displays correct stat values', (tester) async {
@@ -40,6 +42,7 @@ void main() {
     expect(find.text('12'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
     expect(find.text('18'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
   });
 
   testWidgets('renders 7 day labels for weekly activity', (tester) async {
@@ -105,6 +108,7 @@ void main() {
     await tester.pumpWidget(buildApp(stats: zeroStats));
     await tester.pumpAndSettle();
 
-    expect(find.text('0'), findsNWidgets(4));
+    expect(find.text('Words Mastered'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(5));
   });
 }
