@@ -14,7 +14,7 @@ Full code review of the KeyRead codebase. Each CR item is an independent fix wit
 | CR-06 | Done | #6 | PracticeScreen error handling, PracticeCard overflow, PracticeSession bounds check |
 | CR-07 | Done | #8 | Eliminate N+1 SQLite queries with _attachChunks and batch getWords |
 | CR-08 | Done | #9 | Prevent concurrent open() race, wrap toggleBookmark in transaction |
-| CR-09 | TODO | — | Non-atomic asset writes on first launch; ONNX model version checks |
+| CR-09 | Done | #10 | Atomic .tmp + rename asset writes; ONNX model version checks |
 | CR-10 | TODO | — | speakIpa() calls FlutterPcmSound.setup() on every utterance |
 | CR-11 | TODO | — | DST bugs in StreakService/WotdService; stale WOTD cache; no midnight refresh |
 | CR-12 | TODO | — | Unhandled async TTS error on WOTD play; unthrottled search queries; clear button lag |
