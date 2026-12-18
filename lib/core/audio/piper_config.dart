@@ -15,20 +15,35 @@ class PiperModelConfig {
 
   /// Parses a Piper `.onnx.json` document.
   factory PiperModelConfig.fromJson(Map<String, dynamic> json) {
-    final audio = json['audio'] as Map<String, dynamic>;
-    final inference = json['inference'] as Map<String, dynamic>;
-    final rawPhonemeMap = json['phoneme_id_map'] as Map<String, dynamic>;
+    final audioRaw = json['audio'];
+    if (audioRaw is! Map<String, dynamic>) {
+      throw FormatException(
+        'PiperModelConfig: missing or invalid "audio" section in model config',
+      );
+    }
+    final inferenceRaw = json['inference'];
+    if (inferenceRaw is! Map<String, dynamic>) {
+      throw FormatException(
+        'PiperModelConfig: missing or invalid "inference" section in model config',
+      );
+    }
+    final phonemeMapRaw = json['phoneme_id_map'];
+    if (phonemeMapRaw is! Map<String, dynamic>) {
+      throw FormatException(
+        'PiperModelConfig: missing or invalid "phoneme_id_map" section in model config',
+      );
+    }
 
     final phonemeIdMap = <String, List<int>>{
-      for (final entry in rawPhonemeMap.entries)
+      for (final entry in phonemeMapRaw.entries)
         entry.key: (entry.value as List<dynamic>).cast<int>(),
     };
 
     return PiperModelConfig(
-      sampleRate: (audio['sample_rate'] as num).toInt(),
-      noiseScale: (inference['noise_scale'] as num).toDouble(),
-      lengthScale: (inference['length_scale'] as num).toDouble(),
-      noiseW: (inference['noise_w'] as num).toDouble(),
+      sampleRate: (audioRaw['sample_rate'] as num).toInt(),
+      noiseScale: (inferenceRaw['noise_scale'] as num).toDouble(),
+      lengthScale: (inferenceRaw['length_scale'] as num).toDouble(),
+      noiseW: (inferenceRaw['noise_w'] as num).toDouble(),
       phonemeIdMap: phonemeIdMap,
     );
   }
@@ -48,14 +63,26 @@ class PiperModelConfig {
   /// Maps a phoneme string to its model token ids.
   final Map<String, List<int>> phonemeIdMap;
 
+  /// Looks up a required special phoneme ID, throwing [StateError] with a
+  /// clear message if the symbol is absent or its id list is empty.
+  int _requireSymbol(String symbol) {
+    final ids = phonemeIdMap[symbol];
+    if (ids == null || ids.isEmpty) {
+      throw StateError(
+        'PiperModelConfig: phoneme_id_map has no entry for "$symbol"',
+      );
+    }
+    return ids.first;
+  }
+
   /// ID of the BOS symbol (`^`).
-  int get bosId => phonemeIdMap['^']!.first;
+  int get bosId => _requireSymbol('^');
 
   /// ID of the PAD symbol (`_`).
-  int get padId => phonemeIdMap['_']!.first;
+  int get padId => _requireSymbol('_');
 
   /// ID of the EOS symbol (`$`).
-  int get eosId => phonemeIdMap[r'$']!.first;
+  int get eosId => _requireSymbol(r'$');
 
   /// Tokenizes [ipa] into the flat `Int64List` sequence consumed by Piper:
   ///
@@ -84,10 +111,12 @@ class PiperModelConfig {
 /// Converts float32 audio samples in `[-1.0, 1.0]` to signed 16-bit PCM.
 ///
 /// Values outside the range are clamped before scaling by `32767`.
+/// Non-finite values (NaN, ±infinity) are treated as silence (0).
 Int16List float32ToPcm16(Float32List samples) {
   final pcm = Int16List(samples.length);
   for (var i = 0; i < samples.length; i++) {
-    final clamped = samples[i].clamp(-1.0, 1.0).toDouble();
+    final sample = samples[i];
+    final clamped = sample.isFinite ? sample.clamp(-1.0, 1.0) : 0.0;
     pcm[i] = (clamped * 32767.0).round();
   }
   return pcm;
