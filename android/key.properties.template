@@ -1,0 +1,10 @@
+# Copy this file to android/key.properties and fill in your keystore details.
+# android/key.properties is gitignored — never commit it.
+#
+# To generate a keystore:
+#   keytool -genkey -v -keystore keyread-release.jks -alias keyread -keyalg RSA -keysize 2048 -validity 10000
+#
+storePassword=<your-keystore-password>
+keyPassword=<your-key-password>
+keyAlias=keyread
+storeFile=<absolute-path-to-keyread-release.jks>

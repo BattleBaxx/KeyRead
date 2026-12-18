@@ -31,21 +31,6 @@ subprojects {
                 compileSdkVersion(37)
             }
         }
-        // Deterministically ship Sherpa's libonnxruntime.so (ORT 1.28.2,
-        // required by libsherpa-onnx-jni) instead of the onnxruntime
-        // plugin's older copy (ORT 1.15.1, bundled for Piper TTS, whose
-        // JNI layer only needs the C API supplied by the newer lib).
-        // pickFirsts in app/build.gradle.kts alone would keep whichever
-        // copy is encountered first (the older plugin copy).
-        if (project.name == "onnxruntime") {
-            extensions.configure<com.android.build.api.dsl.LibraryExtension> {
-                packaging {
-                    jniLibs {
-                        excludes.add("**/libonnxruntime.so")
-                    }
-                }
-            }
-        }
     }
     project.evaluationDependsOn(":app")
 }

@@ -4,6 +4,8 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val keystorePropertiesFile = rootProject.file("key.properties")
+
 android {
     namespace = "com.battlebaxx.keyread"
     compileSdk = 37
@@ -12,6 +14,20 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    if (keystorePropertiesFile.exists()) {
+        val keystoreProperties = java.util.Properties().apply {
+            load(keystorePropertiesFile.inputStream())
+        }
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
     }
 
     defaultConfig {
@@ -31,18 +47,13 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
-
-    packaging {
-        // Both the onnxruntime plugin (ORT 1.15.1, for Piper TTS) and
-        // sherpa_onnx_android_arm64 (ORT 1.28.2, for offline ASR) bundle
-        // libonnxruntime.so; only one copy can ship in the APK.
-        jniLibs {
-            pickFirsts.add("**/libonnxruntime.so")
+            // key.properties must exist beside android/ for a real release build.
+            // See android/key.properties.template for the required format.
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
