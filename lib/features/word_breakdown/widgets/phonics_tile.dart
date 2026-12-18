@@ -1,6 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/preferences/reading_preferences_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../data/models/phonics_chunk.dart';
 
@@ -79,7 +79,7 @@ enum PhonicsTileHighlight {
 /// Features:
 /// - Bottom lip shadow (`0 5px 0 #C4C5D7` for normal, `0 6px 0 #A73A00` for
 ///   tricky).
-/// - Downward press animation (`translateY`) + `HapticFeedback.lightImpact()`.
+/// - Downward press animation (`translateY`) + `AppHaptics.lightImpact()`.
 /// - Silent-letter parser rendering bracketed letters visually muted/dimmed
 ///   with dotted underline and zero raw `[` `]` brackets.
 /// - Tricky indicator badge (`!`) when `chunk.isTricky == true`.
@@ -137,7 +137,7 @@ class _PhonicsTileState extends State<PhonicsTile> {
   void _handleTap() {
     final onTap = widget.onTap;
     if (onTap == null) return;
-    HapticFeedback.lightImpact();
+    AppHaptics.lightImpact();
     onTap();
   }
 

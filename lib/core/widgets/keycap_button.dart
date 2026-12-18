@@ -1,6 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../preferences/reading_preferences_provider.dart';
 import '../theme/app_theme.dart';
 
 /// Variant styling for a 3D tactile keycap button.
@@ -103,7 +103,7 @@ class _KeycapButtonState extends State<KeycapButton> {
         onTap: widget.onTap == null
             ? null
             : () {
-                HapticFeedback.lightImpact();
+                AppHaptics.lightImpact();
                 widget.onTap!();
               },
         child: AnimatedContainer(

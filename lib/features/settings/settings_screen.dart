@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/notifications/reminder_settings_provider.dart';
+import '../../core/preferences/reading_preferences_provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/theme_mode_provider.dart';
 import '../../data/database/user_database.dart';
@@ -111,6 +112,66 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ThemeMode.system => 'System',
       };
 
+  Future<void> _pickTextScale(ReadingTextScale current) async {
+    final selected = await showDialog<ReadingTextScale>(
+      context: context,
+      builder: (ctx) {
+        final dialogPalette = ctx.palette;
+        Widget option(ReadingTextScale scale, Key key) {
+          final isSelected = scale == current;
+          return SimpleDialogOption(
+            key: key,
+            onPressed: () => Navigator.of(ctx).pop(scale),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    scale.label,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: isSelected
+                          ? dialogPalette.cobalt
+                          : dialogPalette.onSurface,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(Icons.check, color: dialogPalette.cobalt, size: 20),
+              ],
+            ),
+          );
+        }
+
+        return SimpleDialog(
+          title: Text(
+            'Text size',
+            style: AppTypography.titleLg.copyWith(
+              color: dialogPalette.onSurface,
+            ),
+          ),
+          children: [
+            option(
+              ReadingTextScale.standard,
+              const ValueKey('text_size_option_standard'),
+            ),
+            option(
+              ReadingTextScale.large,
+              const ValueKey('text_size_option_large'),
+            ),
+            option(
+              ReadingTextScale.extraLarge,
+              const ValueKey('text_size_option_extraLarge'),
+            ),
+          ],
+        );
+      },
+    );
+    if (selected != null && mounted) {
+      await ref.read(readingPreferencesProvider.notifier).setTextScale(selected);
+    }
+  }
+
   Future<void> _confirmClearHistory() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -186,6 +247,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final enabled = settings?.enabled ?? false;
     final time = settings?.time ?? const TimeOfDay(hour: 9, minute: 0);
     final themeMode = ref.watch(themeModeProvider).asData?.value ?? ThemeMode.light;
+    final readingPrefs =
+        ref.watch(readingPreferencesProvider).asData?.value ??
+        const ReadingPreferences();
 
     return Scaffold(
       backgroundColor: palette.surface,
@@ -232,6 +296,39 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         label: 'Theme',
                         value: _themeModeLabel(themeMode),
                         onTap: () => unawaited(_pickThemeMode(themeMode)),
+                      ),
+                      const _RowDivider(),
+                      _TapRow(
+                        key: const Key('text_size_row'),
+                        label: 'Text size',
+                        value: readingPrefs.textScale.label,
+                        onTap: () =>
+                            unawaited(_pickTextScale(readingPrefs.textScale)),
+                      ),
+                      const _RowDivider(),
+                      _ToggleRow(
+                        toggleKey: const Key('letter_spacing_toggle'),
+                        label: 'Extra letter spacing',
+                        subtitle:
+                            'Wider spacing between letters for easier reading',
+                        value: readingPrefs.extraLetterSpacing,
+                        onChanged: (enabled) => unawaited(
+                          ref
+                              .read(readingPreferencesProvider.notifier)
+                              .setExtraLetterSpacing(enabled),
+                        ),
+                      ),
+                      const _RowDivider(),
+                      _ToggleRow(
+                        toggleKey: const Key('haptics_toggle'),
+                        label: 'Keycap haptics',
+                        subtitle: 'Gentle vibration when tapping sound tiles',
+                        value: readingPrefs.hapticsEnabled,
+                        onChanged: (enabled) => unawaited(
+                          ref
+                              .read(readingPreferencesProvider.notifier)
+                              .setHapticsEnabled(enabled),
+                        ),
                       ),
                     ],
                   ),
