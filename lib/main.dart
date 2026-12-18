@@ -9,6 +9,8 @@ import 'core/theme/app_theme.dart';
 import 'data/database/user_database.dart';
 import 'data/repositories/words_repository.dart';
 import 'features/bookmarks/bookmarks_screen.dart';
+import 'features/onboarding/onboarding_provider.dart';
+import 'features/onboarding/onboarding_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,8 +59,24 @@ class KeyReadApp extends ConsumerWidget {
           error: error,
           onRetry: () => ref.invalidate(appInitializationProvider),
         ),
-        data: (_) => const BookmarksScreen(),
+        data: (_) => const _OnboardingGate(),
       ),
+    );
+  }
+}
+
+/// Checks whether onboarding has been completed and routes accordingly.
+class _OnboardingGate extends ConsumerWidget {
+  const _OnboardingGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final onboardingAsync = ref.watch(onboardingCompletedProvider);
+    return onboardingAsync.when(
+      loading: () => const _InitializationLoadingScreen(),
+      error: (_, _) => const BookmarksScreen(),
+      data: (completed) =>
+          completed ? const BookmarksScreen() : const OnboardingScreen(),
     );
   }
 }
