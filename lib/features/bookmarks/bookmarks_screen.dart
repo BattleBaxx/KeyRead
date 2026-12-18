@@ -2,10 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ads/ad_banner.dart';
+import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import 'bookmarks_provider.dart';
+import 'widgets/wotd_card.dart';
 
 /// Home & Bookmarks screen matching `docs/design/home_lookup/code.html`.
 ///
@@ -81,6 +83,9 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                   InstantSearchBar(onWordSelected: _openWord),
                   const SizedBox(height: AppSpacing.section),
 
+                  // Word of the Day
+                  _buildWotdCard(),
+
                   // Tappable Word List Header with Recent | Saved Toggle
                   _buildListHeader(),
                   const SizedBox(height: AppSpacing.gutterMd),
@@ -125,6 +130,30 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildWotdCard() {
+    final wotdAsync = ref.watch(wotdProvider);
+    return wotdAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (entry) {
+        if (entry == null) return const SizedBox.shrink();
+        return Column(
+          children: [
+            WotdCard(
+              entry: entry,
+              onTap: () => _openWord(entry.word),
+              onPlay: () {
+                final tts = ref.read(piperTtsServiceProvider).value;
+                tts?.speakIpa(entry.fullIpa);
+              },
+            ),
+            const SizedBox(height: AppSpacing.section),
+          ],
+        );
+      },
     );
   }
 
