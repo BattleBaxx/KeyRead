@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -136,6 +138,26 @@ class WordsRepository {
       row,
       chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
     );
+  }
+
+  /// Returns up to [count] distinct random [WordEntry] objects from the
+  /// filtered word pool (5–12 chars, no hyphens, no spaces).
+  ///
+  /// May return fewer than [count] entries if the pool is smaller than [count].
+  Future<List<WordEntry>> getRandomFilteredWords(int count) async {
+    final total = await getFilteredWordCount();
+    if (total == 0) return [];
+    final random = Random();
+    final offsets = <int>{};
+    while (offsets.length < count && offsets.length < total) {
+      offsets.add(random.nextInt(total));
+    }
+    final entries = <WordEntry>[];
+    for (final offset in offsets) {
+      final entry = await getFilteredWordAtOffset(offset);
+      if (entry != null) entries.add(entry);
+    }
+    return entries;
   }
 
   /// Distinct words starting with [prefix] (case-insensitive) for
