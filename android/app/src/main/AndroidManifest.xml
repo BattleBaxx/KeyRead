@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Google banner ads need network access. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reschedule daily reminder notifications after device reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Show notifications on Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="KeyRead"
         android:name="${applicationName}"
