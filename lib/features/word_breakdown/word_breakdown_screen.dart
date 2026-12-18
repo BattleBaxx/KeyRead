@@ -22,6 +22,19 @@ final wordEntriesProvider =
   return repo.getWord(word.trim().toLowerCase());
 });
 
+/// Looks up distinct homophones sharing the same `fullIpa`, excluding `word`.
+final homophonesProvider = FutureProvider.family<
+    List<WordEntry>, ({String word, String fullIpa})>((ref, arg) async {
+  final repo = await ref.watch(wordsRepositoryProvider.future);
+  final matches = await repo.getHomophonesByIpa(arg.fullIpa);
+  final currentLower = arg.word.trim().toLowerCase();
+  final seen = <String>{currentLower};
+  return [
+    for (final entry in matches)
+      if (seen.add(entry.word.trim().toLowerCase())) entry,
+  ];
+});
+
 /// Zero-scroll Word Breakdown screen matching `docs/design/word_breakdown` and
 /// `docs/design/word_breakdown_two_meanings`.
 class WordBreakdownScreen extends ConsumerStatefulWidget {
@@ -403,6 +416,9 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                       ),
 
                       const SizedBox(height: AppSpacing.gutterMd),
+
+                      // Homophones strip (hidden when loading, error, or empty)
+                      _buildHomophonesStrip(currentEntry),
 
                       // Bottom Anchored Simple Meaning Card
                       _buildMeaningCard(currentEntry),
@@ -800,6 +816,80 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildHomophonesStrip(WordEntry entry) {
+    final homophonesAsync = ref.watch(
+      homophonesProvider((word: entry.word, fullIpa: entry.fullIpa)),
+    );
+    return homophonesAsync.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (homophones) {
+        if (homophones.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.gutterMd),
+          child: Row(
+            key: const Key('homophones_strip'),
+            children: [
+              Text(
+                'SOUNDS LIKE',
+                style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+              ),
+              const SizedBox(width: AppSpacing.gutterSm),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < homophones.length; i++) ...[
+                        if (i > 0) const SizedBox(width: AppSpacing.gutterSm),
+                        _buildHomophoneChip(homophones[i]),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildHomophoneChip(WordEntry entry) {
+    return Semantics(
+      button: true,
+      label: 'Sounds like ${entry.word}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('homophone_chip_${entry.word}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _handleWordSelected(entry.word),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterMd,
+            vertical: AppSpacing.gutterSm,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.lightSurfaceContainerLowest,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+            border: Border.all(
+              color: AppColors.lightOutlineVariant,
+              width: 2,
+            ),
+          ),
+          child: Text(
+            entry.word,
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.cobaltElectric,
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -638,6 +638,193 @@ void main() {
       },
     );
   });
+
+  group('Homophones strip & homophonesProvider', () {
+    late _InMemoryUserDatabase userDatabase;
+
+    setUp(() {
+      userDatabase = _InMemoryUserDatabase();
+    });
+
+    Widget buildHomophonesHarness({
+      required WordsRepository repository,
+      required String word,
+      ValueChanged<String>? onNavigateToWord,
+    }) {
+      return ProviderScope(
+        overrides: [
+          wordsRepositoryProvider.overrideWith(
+            () => _TestWordsRepositoryNotifier(repository),
+          ),
+          userDatabaseProvider.overrideWith(
+            () => _TestUserDatabaseNotifier(userDatabase),
+          ),
+          piperTtsServiceProvider.overrideWith(
+            _NoOpPiperTtsServiceNotifier.new,
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: WordBreakdownScreen(
+            word: word,
+            onNavigateToWord: onNavigateToWord,
+          ),
+        ),
+      );
+    }
+
+    WordsRepository buildHomophoneRepo() {
+      return _InMemoryWordsRepository({
+        ..._buildTestEntries(),
+        'blue': [
+          WordEntry(
+            id: 10,
+            word: 'blue',
+            heteronymLabel: null,
+            fullIpa: 'blˈuː',
+            simpleMeaning: 'The color of the sky on a clear day.',
+            meaningIpa: 'ðə kˈʌlɚ ʌv ðə skˈaɪ',
+            chunks: const [
+              PhonicsChunk(
+                id: 10,
+                entryId: 10,
+                chunkOrder: 0,
+                written: 'bl',
+                display: 'bl',
+                ipa: 'bl',
+                isTricky: false,
+              ),
+              PhonicsChunk(
+                id: 11,
+                entryId: 10,
+                chunkOrder: 1,
+                written: 'ue',
+                display: 'ue',
+                ipa: 'ˈuː',
+                isTricky: false,
+              ),
+            ],
+          ),
+          // Self-duplicate with different casing to verify exclusion.
+          WordEntry(
+            id: 11,
+            word: 'Blue',
+            heteronymLabel: 'alternate',
+            fullIpa: 'blˈuː',
+            simpleMeaning: 'Duplicate entry for blue.',
+            meaningIpa: 'dˈuːplɪkət',
+            chunks: const [],
+          ),
+        ],
+        'blew': [
+          WordEntry(
+            id: 12,
+            word: 'blew',
+            heteronymLabel: null,
+            fullIpa: 'blˈuː',
+            simpleMeaning: 'Past tense of blow.',
+            meaningIpa: 'pˈæst tˈɛns ʌv blˈoʊ',
+            chunks: const [
+              PhonicsChunk(
+                id: 12,
+                entryId: 12,
+                chunkOrder: 0,
+                written: 'bl',
+                display: 'bl',
+                ipa: 'bl',
+                isTricky: false,
+              ),
+              PhonicsChunk(
+                id: 13,
+                entryId: 12,
+                chunkOrder: 1,
+                written: 'ew',
+                display: 'ew',
+                ipa: 'ˈuː',
+                isTricky: false,
+              ),
+            ],
+          ),
+          // Duplicate homophone with different casing to verify deduplication.
+          WordEntry(
+            id: 13,
+            word: 'Blew',
+            heteronymLabel: 'variant',
+            fullIpa: 'blˈuː',
+            simpleMeaning: 'Duplicate entry for blew.',
+            meaningIpa: 'dˈuːplɪkət',
+            chunks: const [],
+          ),
+        ],
+      });
+    }
+
+    test('homophonesProvider excludes current word and deduplicates matches',
+        () async {
+      final repo = buildHomophoneRepo();
+      final container = ProviderContainer(
+        overrides: [
+          wordsRepositoryProvider.overrideWith(
+            () => _TestWordsRepositoryNotifier(repo),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final result = await container.read(
+        homophonesProvider((word: 'blue', fullIpa: 'blˈuː')).future,
+      );
+
+      expect(result.map((e) => e.word).toList(), ['blew']);
+    });
+
+    testWidgets('shows homophones strip when other words share fullIpa',
+        (tester) async {
+      final repo = buildHomophoneRepo();
+      await tester.pumpWidget(
+        buildHomophonesHarness(repository: repo, word: 'blue'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('homophones_strip')), findsOneWidget);
+      expect(find.text('SOUNDS LIKE'), findsOneWidget);
+      expect(find.byKey(const ValueKey('homophone_chip_blew')), findsOneWidget);
+      expect(find.byKey(const ValueKey('homophone_chip_blue')), findsNothing);
+      expect(find.byKey(const ValueKey('homophone_chip_Blue')), findsNothing);
+      expect(find.byKey(const ValueKey('homophone_chip_Blew')), findsNothing);
+    });
+
+    testWidgets('tapping a homophone chip triggers onNavigateToWord',
+        (tester) async {
+      String? navigatedWord;
+      final repo = buildHomophoneRepo();
+      await tester.pumpWidget(
+        buildHomophonesHarness(
+          repository: repo,
+          word: 'blue',
+          onNavigateToWord: (w) => navigatedWord = w,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('homophone_chip_blew')));
+      await tester.pump();
+
+      expect(navigatedWord, 'blew');
+    });
+
+    testWidgets('hides homophones strip when no other words share fullIpa',
+        (tester) async {
+      final repo = buildHomophoneRepo();
+      await tester.pumpWidget(
+        buildHomophonesHarness(repository: repo, word: 'receipt'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('homophones_strip')), findsNothing);
+      expect(find.text('SOUNDS LIKE'), findsNothing);
+    });
+  });
 }
 
 Map<String, List<WordEntry>> _buildTestEntries() {
