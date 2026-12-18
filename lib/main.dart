@@ -8,6 +8,7 @@ import 'core/audio/piper_tts_service.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/reminder_settings_provider.dart';
 import 'core/platform/word_intent_service.dart';
+import 'core/preferences/reading_preferences_provider.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'data/database/user_database.dart';
@@ -116,6 +117,9 @@ class _KeyReadAppState extends ConsumerState<KeyReadApp> {
 
     final initAsync = ref.watch(appInitializationProvider);
     final themeModeAsync = ref.watch(themeModeProvider);
+    final readingPrefs =
+        ref.watch(readingPreferencesProvider).value ??
+        const ReadingPreferences();
 
     return MaterialApp(
       navigatorKey: _navigatorKey,
@@ -124,6 +128,27 @@ class _KeyReadAppState extends ConsumerState<KeyReadApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: themeModeAsync.value ?? ThemeMode.light,
+      builder: (context, child) {
+        var content = child ?? const SizedBox.shrink();
+        if (readingPrefs.extraLetterSpacing) {
+          content = DefaultTextStyle.merge(
+            style: const TextStyle(letterSpacing: 0.8),
+            child: content,
+          );
+        }
+        if (readingPrefs.textScale != ReadingTextScale.standard) {
+          final media = MediaQuery.of(context);
+          content = MediaQuery(
+            data: media.copyWith(
+              textScaler: TextScaler.linear(
+                media.textScaler.scale(1.0) * readingPrefs.textScale.factor,
+              ),
+            ),
+            child: content,
+          );
+        }
+        return content;
+      },
       home: initAsync.when(
         loading: () => const _InitializationLoadingScreen(),
         error: (error, _) => _InitializationErrorScreen(

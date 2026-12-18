@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/preferences/reading_preferences_provider.dart';
 import 'package:keyread/core/theme/app_theme.dart';
 import 'package:keyread/core/theme/theme_mode_provider.dart';
 import 'package:keyread/data/database/user_database.dart';
@@ -40,6 +41,14 @@ class _StubUserDatabaseNotifier extends UserDatabaseNotifier {
 class _DarkThemeModeNotifier extends ThemeModeNotifier {
   @override
   Future<ThemeMode> build() async => ThemeMode.dark;
+}
+
+class _ExtraLargeReadingPreferencesNotifier extends ReadingPreferencesNotifier {
+  @override
+  Future<ReadingPreferences> build() async => const ReadingPreferences(
+        textScale: ReadingTextScale.extraLarge,
+        extraLetterSpacing: true,
+      );
 }
 
 void main() {
@@ -147,5 +156,30 @@ void main() {
     final scaffoldContext = tester.element(find.byType(Scaffold));
     expect(Theme.of(scaffoldContext).brightness, Brightness.dark);
     expect(scaffoldContext.palette.surface, AppPalette.dark.surface);
+  });
+
+  testWidgets(
+      'KeyReadApp scales MediaQuery textScaler when ReadingTextScale.extraLarge is set',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          readingPreferencesProvider
+              .overrideWith(_ExtraLargeReadingPreferencesNotifier.new),
+          appInitializationProvider.overrideWith((ref) async {
+            throw StateError('Trigger shell screen');
+          }),
+        ],
+        child: const KeyReadApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scaffoldContext = tester.element(find.byType(Scaffold));
+    expect(
+      MediaQuery.textScalerOf(scaffoldContext).scale(1.0),
+      closeTo(ReadingTextScale.extraLarge.factor, 0.001),
+    );
+    expect(DefaultTextStyle.of(scaffoldContext).style.letterSpacing, 0.8);
   });
 }

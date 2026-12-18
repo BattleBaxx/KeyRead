@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/notifications/reminder_settings_provider.dart';
+import 'package:keyread/core/preferences/reading_preferences_provider.dart';
 import 'package:keyread/core/theme/theme_mode_provider.dart';
 import 'package:keyread/data/database/user_database.dart';
 import 'package:keyread/features/settings/settings_screen.dart';
@@ -102,6 +103,11 @@ void main() {
     expect(find.text('Daily reminder'), findsOneWidget);
     expect(find.text('Clear recent history'), findsOneWidget);
     expect(find.text('Clear bookmarks'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Version'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Version'), findsOneWidget);
   });
 
@@ -179,6 +185,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    AppHaptics.enabled = true;
   });
 
   testWidgets('cancelling dialog does not call clearHistory', (tester) async {
@@ -237,5 +244,113 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('theme_mode'), 'dark');
+  });
+
+  testWidgets('text size row opens dialog and updates label and persists',
+      (tester) async {
+    final db = _TrackingUserDatabase();
+    final container = ProviderContainer(
+      overrides: [
+        userDatabaseProvider.overrideWith(
+          () => _TrackingUserDatabaseNotifier(db),
+        ),
+        reminderSettingsProvider.overrideWith(
+          () => _StubReminderNotifier(initialEnabled: false),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('text_size_row')), findsOneWidget);
+    expect(find.text('Standard'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('text_size_row')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('text_size_option_standard')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('text_size_option_large')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('text_size_option_extraLarge')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('text_size_option_extraLarge')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Extra Large'), findsOneWidget);
+    expect(
+      container.read(readingPreferencesProvider).value?.textScale,
+      ReadingTextScale.extraLarge,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('reading_text_scale'), 'extraLarge');
+  });
+
+  testWidgets('extra letter spacing and haptics toggles update state and UI',
+      (tester) async {
+    final db = _TrackingUserDatabase();
+    final container = ProviderContainer(
+      overrides: [
+        userDatabaseProvider.overrideWith(
+          () => _TrackingUserDatabaseNotifier(db),
+        ),
+        reminderSettingsProvider.overrideWith(
+          () => _StubReminderNotifier(initialEnabled: false),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final spacingFinder = find.byKey(const Key('letter_spacing_toggle'));
+    final hapticsFinder = find.byKey(const Key('haptics_toggle'));
+
+    expect(tester.widget<Switch>(spacingFinder).value, isFalse);
+    expect(tester.widget<Switch>(hapticsFinder).value, isTrue);
+
+    await tester.tap(spacingFinder);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Switch>(spacingFinder).value, isTrue);
+    expect(
+      container.read(readingPreferencesProvider).value?.extraLetterSpacing,
+      isTrue,
+    );
+
+    await tester.tap(hapticsFinder);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Switch>(hapticsFinder).value, isFalse);
+    expect(
+      container.read(readingPreferencesProvider).value?.hapticsEnabled,
+      isFalse,
+    );
+    expect(AppHaptics.enabled, isFalse);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('reading_extra_spacing'), isTrue);
+    expect(prefs.getBool('haptics_enabled'), isFalse);
   });
 }
