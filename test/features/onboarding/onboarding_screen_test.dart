@@ -90,6 +90,13 @@ class _StubWordsRepository implements WordsRepository {
   Future<List<WordEntry>> getRandomFilteredWords(int count) async => const [];
 
   @override
+  Future<List<WordEntry>> getWordsByPattern(
+    String chunkWhereClause, {
+    int limit = 40,
+  }) async =>
+      const [];
+
+  @override
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async =>
       const [];
 }

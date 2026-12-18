@@ -154,6 +154,13 @@ class _InMemoryWordsRepository implements WordsRepository {
 
   @override
   Future<List<WordEntry>> getRandomFilteredWords(int count) async => [];
+
+  @override
+  Future<List<WordEntry>> getWordsByPattern(
+    String chunkWhereClause, {
+    int limit = 40,
+  }) async =>
+      [];
 }
 
 void main() {

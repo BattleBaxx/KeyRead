@@ -22,6 +22,13 @@ class _FakePracticeWordsRepository implements WordsRepository {
   }
 
   @override
+  Future<List<WordEntry>> getWordsByPattern(
+    String chunkWhereClause, {
+    int limit = 40,
+  }) async =>
+      const [];
+
+  @override
   Future<List<WordEntry>> getWord(String word) async => const [];
   @override
   Future<Map<String, List<WordEntry>>> getWords(List<String> words) async => {};

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../patterns/patterns_screen.dart';
 import '../practice/practice_screen.dart';
 import '../progress/progress_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
@@ -269,8 +270,10 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.gutterXs,
+          runSpacing: AppSpacing.gutterXs,
           children: [
             Container(
               padding: const EdgeInsets.all(AppSpacing.gutterXs),
@@ -301,8 +304,8 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                 ],
               ),
             ),
-            const SizedBox(width: AppSpacing.gutterXs),
             _buildPracticePill(),
+            _buildPatternsPill(),
           ],
         ),
       ],
@@ -373,6 +376,47 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPatternsPill() {
+    return Semantics(
+      button: true,
+      label: 'Browse phonics patterns',
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: const Key('tab_patterns'),
+        behavior: HitTestBehavior.opaque,
+        onTap: _openPatterns,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.gutterMd,
+            vertical: AppSpacing.gutterXs,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.lightSurfaceContainerLowest,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+            border: Border.all(
+              color: AppColors.cobaltElectric,
+              width: 1.5,
+            ),
+          ),
+          child: Text(
+            'Patterns',
+            style: AppTypography.labelSm.copyWith(
+              color: AppColors.cobaltElectric,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openPatterns() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PatternsScreen(),
       ),
     );
   }
