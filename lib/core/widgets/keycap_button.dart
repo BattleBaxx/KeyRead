@@ -47,6 +47,7 @@ class _KeycapButtonState extends State<KeycapButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final depressed = _isPressed || widget.isActive;
 
     final Color bg;
@@ -57,27 +58,27 @@ class _KeycapButtonState extends State<KeycapButton> {
 
     switch (widget.variant) {
       case KeycapVariant.cobalt:
-        bg = widget.backgroundColor ?? AppColors.cobaltElectric;
-        border = widget.borderColor ?? AppColors.cobaltLip;
-        lip = widget.lipColor ?? AppColors.cobaltLip;
+        bg = widget.backgroundColor ?? palette.cobalt;
+        border = widget.borderColor ?? palette.cobaltLip;
+        lip = widget.lipColor ?? palette.cobaltLip;
         restShadow = 5.0;
         pressTranslate = 4.0;
       case KeycapVariant.emerald:
-        bg = widget.backgroundColor ?? AppColors.emeraldActive;
-        border = widget.borderColor ?? AppColors.emeraldLip;
-        lip = widget.lipColor ?? AppColors.emeraldLip;
+        bg = widget.backgroundColor ?? palette.emerald;
+        border = widget.borderColor ?? palette.emeraldLip;
+        lip = widget.lipColor ?? palette.emeraldLip;
         restShadow = 5.0;
         pressTranslate = 4.0;
       case KeycapVariant.coral:
-        bg = widget.backgroundColor ?? AppColors.lightSecondary;
-        border = widget.borderColor ?? AppColors.coralLip;
-        lip = widget.lipColor ?? AppColors.coralLip;
+        bg = widget.backgroundColor ?? palette.secondary;
+        border = widget.borderColor ?? palette.coralLip;
+        lip = widget.lipColor ?? palette.coralLip;
         restShadow = 4.0;
         pressTranslate = 3.0;
       case KeycapVariant.neutral:
-        bg = widget.backgroundColor ?? AppColors.lightSurfaceContainerLowest;
-        border = widget.borderColor ?? AppColors.lightOutlineVariant;
-        lip = widget.lipColor ?? AppColors.keycapLip;
+        bg = widget.backgroundColor ?? palette.surfaceContainerLowest;
+        border = widget.borderColor ?? palette.outlineVariant;
+        lip = widget.lipColor ?? palette.keycapLip;
         restShadow = 4.0;
         pressTranslate = 3.0;
     }

@@ -32,19 +32,20 @@ class _PracticeCardState extends State<PracticeCard> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 200),
-      child: _revealed ? _buildBack() : _buildFront(),
+      child: _revealed ? _buildBack(palette) : _buildFront(palette),
     );
   }
 
-  Widget _buildFront() {
+  Widget _buildFront(AppPalette palette) {
     return Material(
       key: const ValueKey('practice_card_front'),
-      color: AppColors.lightSurfaceContainerLowest,
+      color: palette.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
+        side: BorderSide(color: palette.cobalt, width: 2),
       ),
       child: InkWell(
         key: const Key('practice_card_tap'),
@@ -57,14 +58,16 @@ class _PracticeCardState extends State<PracticeCard> {
             children: [
               Text(
                 widget.entry.word,
-                style: AppTypography.headlineSm,
+                style: AppTypography.headlineSm.copyWith(
+                  color: palette.onSurface,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.gutterSm),
               Text(
                 'Tap to reveal',
                 style: AppTypography.labelSm.copyWith(
-                  color: AppColors.lightOnSurfaceVariant,
+                  color: palette.onSurfaceVariant,
                 ),
               ),
             ],
@@ -74,13 +77,13 @@ class _PracticeCardState extends State<PracticeCard> {
     );
   }
 
-  Widget _buildBack() {
+  Widget _buildBack(AppPalette palette) {
     return Material(
       key: const ValueKey('practice_card_back'),
-      color: AppColors.lightSurfaceContainerLowest,
+      color: palette.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
+        side: BorderSide(color: palette.cobalt, width: 2),
       ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.gutterLg),
@@ -92,7 +95,9 @@ class _PracticeCardState extends State<PracticeCard> {
                 Expanded(
                   child: Text(
                     widget.entry.word,
-                    style: AppTypography.headlineSm,
+                    style: AppTypography.headlineSm.copyWith(
+                      color: palette.onSurface,
+                    ),
                   ),
                 ),
                 if (widget.onPlay != null) ...[
@@ -104,9 +109,9 @@ class _PracticeCardState extends State<PracticeCard> {
                     height: 44,
                     semanticLabel: 'Play ${widget.entry.word}',
                     onTap: widget.onPlay,
-                    child: const Icon(
+                    child: Icon(
                       Icons.volume_up,
-                      color: AppColors.lightOnPrimary,
+                      color: palette.onPrimary,
                       size: 20,
                     ),
                   ),
@@ -126,8 +131,8 @@ class _PracticeCardState extends State<PracticeCard> {
               ],
             ),
             const SizedBox(height: AppSpacing.gutterSm),
-            const Divider(
-              color: AppColors.lightSurfaceContainer,
+            Divider(
+              color: palette.surfaceContainer,
               thickness: 1,
               height: 1,
             ),
@@ -136,7 +141,7 @@ class _PracticeCardState extends State<PracticeCard> {
               widget.entry.simpleMeaning,
               style: AppTypography.bodyMd.copyWith(
                 fontStyle: FontStyle.italic,
-                color: AppColors.lightOnSurfaceVariant,
+                color: palette.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: AppSpacing.gutterLg),
@@ -155,7 +160,7 @@ class _PracticeCardState extends State<PracticeCard> {
                     child: Text(
                       '✓  Got it',
                       style: AppTypography.labelSm.copyWith(
-                        color: AppColors.lightOnPrimary,
+                        color: palette.onPrimary,
                       ),
                     ),
                   ),
@@ -174,7 +179,7 @@ class _PracticeCardState extends State<PracticeCard> {
                     child: Text(
                       '✗  Didn\'t get it',
                       style: AppTypography.labelSm.copyWith(
-                        color: AppColors.lightOnSurface,
+                        color: palette.onSurface,
                       ),
                     ),
                   ),

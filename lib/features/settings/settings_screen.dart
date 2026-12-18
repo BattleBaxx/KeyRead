@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/notifications/reminder_settings_provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/theme_mode_provider.dart';
 import '../../data/database/user_database.dart';
 import '../bookmarks/bookmarks_provider.dart';
 import '../onboarding/onboarding_screen.dart';
@@ -41,6 +42,75 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
+  Future<void> _pickThemeMode(ThemeMode current) async {
+    final selected = await showDialog<ThemeMode>(
+      context: context,
+      builder: (ctx) {
+        final dialogPalette = ctx.palette;
+        Widget option(ThemeMode mode, String label, Key key) {
+          final isSelected = mode == current;
+          return SimpleDialogOption(
+            key: key,
+            onPressed: () => Navigator.of(ctx).pop(mode),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: isSelected
+                          ? dialogPalette.cobalt
+                          : dialogPalette.onSurface,
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                if (isSelected)
+                  Icon(Icons.check, color: dialogPalette.cobalt, size: 20),
+              ],
+            ),
+          );
+        }
+
+        return SimpleDialog(
+          title: Text(
+            'Theme',
+            style: AppTypography.titleLg.copyWith(
+              color: dialogPalette.onSurface,
+            ),
+          ),
+          children: [
+            option(
+              ThemeMode.light,
+              'Light',
+              const ValueKey('theme_option_light'),
+            ),
+            option(
+              ThemeMode.dark,
+              'Dark',
+              const ValueKey('theme_option_dark'),
+            ),
+            option(
+              ThemeMode.system,
+              'System',
+              const ValueKey('theme_option_system'),
+            ),
+          ],
+        );
+      },
+    );
+    if (selected != null && mounted) {
+      await ref.read(themeModeProvider.notifier).setThemeMode(selected);
+    }
+  }
+
+  String _themeModeLabel(ThemeMode mode) => switch (mode) {
+        ThemeMode.light => 'Light',
+        ThemeMode.dark => 'Dark',
+        ThemeMode.system => 'System',
+      };
+
   Future<void> _confirmClearHistory() async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -56,7 +126,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.lightError,
+              foregroundColor: ctx.palette.error,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Clear'),
@@ -86,7 +156,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           TextButton(
             style: TextButton.styleFrom(
-              foregroundColor: AppColors.lightError,
+              foregroundColor: ctx.palette.error,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Clear'),
@@ -110,13 +180,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final settingsAsync = ref.watch(reminderSettingsProvider);
     final settings = settingsAsync.asData?.value;
     final enabled = settings?.enabled ?? false;
     final time = settings?.time ?? const TimeOfDay(hour: 9, minute: 0);
+    final themeMode = ref.watch(themeModeProvider).asData?.value ?? ThemeMode.light;
 
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -130,10 +202,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.arrow_back),
-                    color: AppColors.lightOnSurface,
+                    color: palette.onSurface,
                     onPressed: () => Navigator.of(context).pop(),
                   ),
-                  Text('Settings', style: AppTypography.headlineSm),
+                  Text(
+                    'Settings',
+                    style: AppTypography.headlineSm.copyWith(
+                      color: palette.onSurface,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -145,7 +222,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 children: [
                   const SizedBox(height: AppSpacing.gutterMd),
 
-                  // ── Section 1: Notifications ──────────────────────────────
+                  // ── Section 1: Appearance ─────────────────────────────────
+                  const _SectionLabel('Appearance'),
+                  const SizedBox(height: AppSpacing.gutterXs),
+                  _GroupCard(
+                    children: [
+                      _TapRow(
+                        key: const Key('theme_mode_row'),
+                        label: 'Theme',
+                        value: _themeModeLabel(themeMode),
+                        onTap: () => unawaited(_pickThemeMode(themeMode)),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: AppSpacing.section),
+
+                  // ── Section 2: Notifications ──────────────────────────────
                   const _SectionLabel('Notifications'),
                   const SizedBox(height: AppSpacing.gutterXs),
                   _GroupCard(
@@ -234,12 +327,13 @@ class _SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.only(left: AppSpacing.gutterXs),
       child: Text(
         text.toUpperCase(),
         style: AppTypography.labelSm.copyWith(
-          color: AppColors.lightOnSurfaceVariant,
+          color: palette.onSurfaceVariant,
           letterSpacing: 0.8,
         ),
       ),
@@ -253,12 +347,13 @@ class _GroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Material(
-      color: AppColors.lightSurfaceContainerLowest,
+      color: palette.surfaceContainerLowest,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        side: const BorderSide(
-          color: AppColors.lightSurfaceContainer,
+        side: BorderSide(
+          color: palette.surfaceContainer,
           width: 2,
         ),
       ),
@@ -273,12 +368,12 @@ class _RowDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Divider(
+    return Divider(
       height: 1,
       thickness: 1,
       indent: AppSpacing.gutterLg,
       endIndent: AppSpacing.gutterLg,
-      color: AppColors.lightSurfaceContainer,
+      color: context.palette.surfaceContainer,
     );
   }
 }
@@ -300,6 +395,7 @@ class _ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.gutterLg,
@@ -311,12 +407,17 @@ class _ToggleRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: AppTypography.bodyMd),
+                Text(
+                  label,
+                  style: AppTypography.bodyMd.copyWith(
+                    color: palette.onSurface,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   subtitle,
                   style: AppTypography.labelSm.copyWith(
-                    color: AppColors.lightOnSurfaceVariant,
+                    color: palette.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -326,7 +427,7 @@ class _ToggleRow extends StatelessWidget {
             key: toggleKey,
             value: value,
             onChanged: onChanged,
-            activeThumbColor: AppColors.cobaltElectric,
+            activeThumbColor: palette.cobalt,
           ),
         ],
       ),
@@ -348,6 +449,7 @@ class _TapRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -357,18 +459,25 @@ class _TapRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: AppTypography.bodyMd)),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTypography.bodyMd.copyWith(
+                  color: palette.onSurface,
+                ),
+              ),
+            ),
             Text(
               value,
               style: AppTypography.bodyMd.copyWith(
-                color: AppColors.cobaltElectric,
+                color: palette.cobalt,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(width: AppSpacing.gutterXs),
-            const Icon(
+            Icon(
               Icons.chevron_right,
-              color: AppColors.cobaltElectric,
+              color: palette.cobalt,
               size: 18,
             ),
           ],
@@ -390,6 +499,7 @@ class _DestructiveRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -402,7 +512,7 @@ class _DestructiveRow extends StatelessWidget {
           child: Text(
             label,
             style: AppTypography.bodyMd.copyWith(
-              color: AppColors.lightError,
+              color: palette.error,
             ),
           ),
         ),
@@ -419,6 +529,7 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.gutterLg,
@@ -426,11 +537,18 @@ class _InfoRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: AppTypography.bodyMd)),
+          Expanded(
+            child: Text(
+              label,
+              style: AppTypography.bodyMd.copyWith(
+                color: palette.onSurface,
+              ),
+            ),
+          ),
           Text(
             value,
             style: AppTypography.bodyMd.copyWith(
-              color: AppColors.lightOnSurfaceVariant,
+              color: palette.onSurfaceVariant,
             ),
           ),
         ],

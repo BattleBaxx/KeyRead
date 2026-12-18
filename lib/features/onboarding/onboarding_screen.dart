@@ -61,8 +61,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Column(
           children: [
@@ -80,7 +81,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   child: Text(
                     'Skip',
                     style: AppTypography.bodyMd.copyWith(
-                      color: AppColors.lightOnSurfaceVariant,
+                      color: palette.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -121,8 +122,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: i == _currentPage
-                              ? AppColors.cobaltElectric
-                              : AppColors.lightSurfaceContainer,
+                              ? palette.cobalt
+                              : palette.surfaceContainer,
                         ),
                       );
                     }),
@@ -135,8 +136,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       onPressed:
                           _currentPage == _pageCount - 1 ? _finish : _next,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.cobaltElectric,
-                        foregroundColor: AppColors.lightOnPrimary,
+                        backgroundColor: palette.cobalt,
+                        foregroundColor: palette.onPrimary,
                         padding: const EdgeInsets.symmetric(
                           vertical: AppSpacing.gutterMd,
                         ),
@@ -150,7 +151,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             ? 'Get Started'
                             : 'Next',
                         style: AppTypography.titleMd.copyWith(
-                          color: AppColors.lightOnPrimary,
+                          color: palette.onPrimary,
                         ),
                       ),
                     ),
@@ -172,18 +173,22 @@ class _WelcomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return _PageLayout(
       icon: Container(
         width: 80,
         height: 80,
         decoration: KeycapStyle.cobalt(
+          backgroundColor: palette.cobalt,
+          borderColor: palette.cobaltLip,
+          lipColor: palette.cobaltLip,
           borderRadius: AppSpacing.radiusDefault,
         ),
         alignment: Alignment.center,
         child: Text(
           'K',
           style: AppTypography.headlineLg.copyWith(
-            color: AppColors.lightOnPrimary,
+            color: palette.onPrimary,
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -200,15 +205,19 @@ class _BreakdownPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return _PageLayout(
       icon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _ChunkChip(text: 're', isTricky: false),
+          const _ChunkChip(text: 're', isTricky: false),
           const SizedBox(width: 8),
-          const Text('·', style: TextStyle(fontSize: 24)),
+          Text(
+            '·',
+            style: TextStyle(fontSize: 24, color: palette.onSurface),
+          ),
           const SizedBox(width: 8),
-          _ChunkChip(text: 'ceipt', isTricky: true),
+          const _ChunkChip(text: 'ceipt', isTricky: true),
         ],
       ),
       title: 'See how words break down',
@@ -223,15 +232,14 @@ class _ListenPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return _PageLayout(
       icon: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.volume_up_rounded,
-              size: 48, color: AppColors.cobaltElectric),
+          Icon(Icons.volume_up_rounded, size: 48, color: palette.cobalt),
           const SizedBox(width: 16),
-          Icon(Icons.style_rounded,
-              size: 48, color: AppColors.cobaltElectric),
+          Icon(Icons.style_rounded, size: 48, color: palette.cobalt),
         ],
       ),
       title: 'Listen and practice',
@@ -246,26 +254,27 @@ class _TryItPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return _PageLayout(
       icon: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         decoration: BoxDecoration(
-          color: AppColors.lightSurfaceContainerLowest,
+          color: palette.surfaceContainerLowest,
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           border: Border.all(
-            color: AppColors.lightSurfaceContainer,
+            color: palette.surfaceContainer,
             width: 2,
           ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.search, color: AppColors.lightOnSurfaceVariant),
+            Icon(Icons.search, color: palette.onSurfaceVariant),
             const SizedBox(width: 8),
             Text(
               'receipt',
               style: AppTypography.bodyLg.copyWith(
-                color: AppColors.lightOnSurface,
+                color: palette.onSurface,
               ),
             ),
           ],
@@ -293,6 +302,7 @@ class _PageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.section),
       child: Column(
@@ -303,14 +313,16 @@ class _PageLayout extends StatelessWidget {
           const SizedBox(height: AppSpacing.section),
           Text(
             title,
-            style: AppTypography.headlineSm,
+            style: AppTypography.headlineSm.copyWith(
+              color: palette.onSurface,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.gutterMd),
           Text(
             subtitle,
             style: AppTypography.bodyMd.copyWith(
-              color: AppColors.lightOnSurfaceVariant,
+              color: palette.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
           ),
@@ -329,24 +341,28 @@ class _ChunkChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: isTricky
-            ? AppColors.cobaltElectric.withValues(alpha: 0.1)
-            : AppColors.lightSurfaceContainerLowest,
+            ? (isDark
+                ? palette.primaryContainer
+                : palette.cobalt.withValues(alpha: 0.1))
+            : palette.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
         border: Border.all(
-          color: isTricky
-              ? AppColors.cobaltElectric
-              : AppColors.lightSurfaceContainer,
+          color: isTricky ? palette.cobalt : palette.surfaceContainer,
           width: 2,
         ),
       ),
       child: Text(
         text,
         style: AppTypography.titleLg.copyWith(
-          color: isTricky ? AppColors.cobaltElectric : AppColors.lightOnSurface,
+          color: isTricky
+              ? (isDark ? palette.onPrimaryContainer : palette.cobalt)
+              : palette.onSurface,
           fontWeight: isTricky ? FontWeight.w700 : FontWeight.w500,
         ),
       ),

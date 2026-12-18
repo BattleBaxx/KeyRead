@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/theme/app_theme.dart';
+import 'package:keyread/core/theme/theme_mode_provider.dart';
 import 'package:keyread/data/database/user_database.dart';
 import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
@@ -34,6 +35,11 @@ class _StubUserDatabase extends UserDatabase {
 class _StubUserDatabaseNotifier extends UserDatabaseNotifier {
   @override
   Future<UserDatabase> build() async => _StubUserDatabase();
+}
+
+class _DarkThemeModeNotifier extends ThemeModeNotifier {
+  @override
+  Future<ThemeMode> build() async => ThemeMode.dark;
 }
 
 void main() {
@@ -121,5 +127,25 @@ void main() {
     await tester.tap(find.text('Try Again'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
+  });
+
+  testWidgets('KeyReadApp applies AppTheme.dark when themeModeProvider is dark',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          themeModeProvider.overrideWith(_DarkThemeModeNotifier.new),
+          appInitializationProvider.overrideWith((ref) async {
+            throw StateError('Trigger shell screen');
+          }),
+        ],
+        child: const KeyReadApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final scaffoldContext = tester.element(find.byType(Scaffold));
+    expect(Theme.of(scaffoldContext).brightness, Brightness.dark);
+    expect(scaffoldContext.palette.surface, AppPalette.dark.surface);
   });
 }

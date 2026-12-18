@@ -6,6 +6,7 @@ import 'core/audio/piper_tts_service.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/reminder_settings_provider.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_mode_provider.dart';
 import 'data/database/user_database.dart';
 import 'data/repositories/words_repository.dart';
 import 'features/bookmarks/bookmarks_screen.dart';
@@ -48,11 +49,14 @@ class KeyReadApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final initAsync = ref.watch(appInitializationProvider);
+    final themeModeAsync = ref.watch(themeModeProvider);
 
     return MaterialApp(
       title: 'KeyRead',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: themeModeAsync.value ?? ThemeMode.light,
       home: initAsync.when(
         loading: () => const _InitializationLoadingScreen(),
         error: (error, _) => _InitializationErrorScreen(
@@ -86,8 +90,9 @@ class _InitializationLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -99,13 +104,16 @@ class _InitializationLoadingScreen extends StatelessWidget {
                   width: 56,
                   height: 56,
                   decoration: KeycapStyle.cobalt(
+                    backgroundColor: palette.cobalt,
+                    borderColor: palette.cobaltLip,
+                    lipColor: palette.cobaltLip,
                     borderRadius: AppSpacing.radiusDefault,
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     'K',
                     style: AppTypography.headlineSm.copyWith(
-                      color: AppColors.lightOnPrimary,
+                      color: palette.onPrimary,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -113,23 +121,25 @@ class _InitializationLoadingScreen extends StatelessWidget {
                 const SizedBox(height: AppSpacing.gutterLg),
                 Text(
                   'KeyRead',
-                  style: AppTypography.headlineSm,
+                  style: AppTypography.headlineSm.copyWith(
+                    color: palette.onSurface,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.gutterSm),
                 Text(
                   'Preparing offline dictionary and voice...',
                   style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.lightOnSurfaceVariant,
+                    color: palette.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.section),
-                const SizedBox(
+                SizedBox(
                   width: 28,
                   height: 28,
                   child: CircularProgressIndicator(
                     strokeWidth: 3,
-                    color: AppColors.cobaltElectric,
+                    color: palette.cobalt,
                   ),
                 ),
               ],
@@ -152,8 +162,9 @@ class _InitializationErrorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Center(
           child: Padding(
@@ -161,15 +172,17 @@ class _InitializationErrorScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.error_outline,
-                  color: AppColors.lightError,
+                  color: palette.error,
                   size: 40,
                 ),
                 const SizedBox(height: AppSpacing.gutterMd),
                 Text(
                   'Could not initialize offline data',
-                  style: AppTypography.titleLg,
+                  style: AppTypography.titleLg.copyWith(
+                    color: palette.onSurface,
+                  ),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.gutterSm),
@@ -177,7 +190,7 @@ class _InitializationErrorScreen extends StatelessWidget {
                   '$error',
                   key: const Key('init_error_details'),
                   style: AppTypography.bodyMd.copyWith(
-                    color: AppColors.lightOnSurfaceVariant,
+                    color: palette.onSurfaceVariant,
                   ),
                   textAlign: TextAlign.center,
                   maxLines: 4,

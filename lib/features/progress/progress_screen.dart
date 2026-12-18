@@ -10,10 +10,11 @@ class ProgressScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final palette = context.palette;
     final statsAsync = ref.watch(progressStatsProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.lightSurface,
+      backgroundColor: palette.surface,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -29,25 +30,32 @@ class ProgressScreen extends ConsumerWidget {
                   IconButton(
                     tooltip: 'Back',
                     icon: const Icon(Icons.arrow_back),
-                    color: AppColors.lightOnSurface,
+                    color: palette.onSurface,
                     onPressed: () => Navigator.of(context).pop(),
                   ),
-                  Text('Progress', style: AppTypography.headlineSm),
+                  Text(
+                    'Progress',
+                    style: AppTypography.headlineSm.copyWith(
+                      color: palette.onSurface,
+                    ),
+                  ),
                 ],
               ),
             ),
             // Body
             Expanded(
               child: statsAsync.when(
-                loading: () => const Center(
+                loading: () => Center(
                   child: CircularProgressIndicator(
-                    color: AppColors.cobaltElectric,
+                    color: palette.cobalt,
                   ),
                 ),
                 error: (err, _) => Center(
                   child: Text(
                     'Could not load stats.',
-                    style: AppTypography.bodyMd,
+                    style: AppTypography.bodyMd.copyWith(
+                      color: palette.onSurface,
+                    ),
                   ),
                 ),
                 data: (stats) => _ProgressBody(stats: stats),
@@ -67,6 +75,7 @@ class _ProgressBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.pageMargin,
@@ -86,8 +95,8 @@ class _ProgressBody extends StatelessWidget {
                       value: stats.wordsExplored,
                       label: 'Words Explored',
                       icon: Icons.search,
-                      iconColor: AppColors.cobaltElectric,
-                      iconBgColor: AppColors.lightPrimaryContainer,
+                      iconColor: palette.cobalt,
+                      iconBgColor: palette.primaryContainer,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.gutterMd),
@@ -96,8 +105,8 @@ class _ProgressBody extends StatelessWidget {
                       value: stats.wordsSaved,
                       label: 'Words Saved',
                       icon: Icons.bookmark,
-                      iconColor: AppColors.emeraldActive,
-                      iconBgColor: AppColors.emeraldTint,
+                      iconColor: palette.emerald,
+                      iconBgColor: palette.emeraldTint,
                     ),
                   ),
                 ],
@@ -110,8 +119,8 @@ class _ProgressBody extends StatelessWidget {
                       value: stats.currentStreak,
                       label: 'Day Streak',
                       icon: Icons.local_fire_department,
-                      iconColor: AppColors.coralBright,
-                      iconBgColor: AppColors.coralTint,
+                      iconColor: palette.coral,
+                      iconBgColor: palette.coralTint,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.gutterMd),
@@ -120,8 +129,8 @@ class _ProgressBody extends StatelessWidget {
                       value: stats.totalActiveDays,
                       label: 'Active Days',
                       icon: Icons.calendar_today,
-                      iconColor: AppColors.cobaltElectric,
-                      iconBgColor: AppColors.lightPrimaryContainer,
+                      iconColor: palette.cobalt,
+                      iconBgColor: palette.primaryContainer,
                     ),
                   ),
                 ],
@@ -132,8 +141,8 @@ class _ProgressBody extends StatelessWidget {
                 value: stats.wordsMastered,
                 label: 'Words Mastered',
                 icon: Icons.school,
-                iconColor: AppColors.emeraldActive,
-                iconBgColor: AppColors.emeraldTint,
+                iconColor: palette.emerald,
+                iconBgColor: palette.emeraldTint,
               ),
 
               const SizedBox(height: AppSpacing.section),
@@ -165,13 +174,14 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.gutterLg),
       decoration: BoxDecoration(
-        color: AppColors.lightSurfaceContainerLowest,
+        color: palette.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         border: Border.all(
-          color: AppColors.lightSurfaceContainer,
+          color: palette.surfaceContainer,
           width: 2,
         ),
       ),
@@ -183,7 +193,9 @@ class _StatCard extends StatelessWidget {
             children: [
               Text(
                 '$value',
-                style: AppTypography.headlineLg,
+                style: AppTypography.headlineLg.copyWith(
+                  color: palette.onSurface,
+                ),
               ),
               Container(
                 width: 36,
@@ -199,7 +211,9 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.gutterXs),
           Text(
             label,
-            style: AppTypography.labelSm,
+            style: AppTypography.labelSm.copyWith(
+              color: palette.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -225,15 +239,16 @@ class _WeeklyActivitySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final todayIndex = DateTime.now().weekday - 1; // Monday=0
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.gutterLg),
       decoration: BoxDecoration(
-        color: AppColors.lightSurfaceContainerLowest,
+        color: palette.surfaceContainerLowest,
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         border: Border.all(
-          color: AppColors.lightSurfaceContainer,
+          color: palette.surfaceContainer,
           width: 2,
         ),
       ),
@@ -242,7 +257,10 @@ class _WeeklyActivitySection extends StatelessWidget {
         children: [
           Text(
             'THIS WEEK',
-            style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
+            style: AppTypography.labelSm.copyWith(
+              color: palette.onSurfaceVariant,
+              letterSpacing: 0.8,
+            ),
           ),
           const SizedBox(height: AppSpacing.gutterLg),
           Row(
@@ -259,12 +277,12 @@ class _WeeklyActivitySection extends StatelessWidget {
                       height: 28,
                       decoration: BoxDecoration(
                         color: isActive
-                            ? AppColors.cobaltElectric
-                            : AppColors.lightSurfaceContainer,
+                            ? palette.cobalt
+                            : palette.surfaceContainer,
                         shape: BoxShape.circle,
                         border: isToday
                             ? Border.all(
-                                color: AppColors.cobaltElectric,
+                                color: palette.cobalt,
                                 width: 2,
                               )
                             : null,
@@ -275,8 +293,8 @@ class _WeeklyActivitySection extends StatelessWidget {
                       _dayLabels[i],
                       style: AppTypography.labelSm.copyWith(
                         color: isToday
-                            ? AppColors.lightOnSurface
-                            : AppColors.lightOnSurfaceVariant,
+                            ? palette.onSurface
+                            : palette.onSurfaceVariant,
                         fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
                       ),
                     ),
