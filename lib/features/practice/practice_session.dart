@@ -11,7 +11,18 @@ class PracticeSession {
   final List<bool> _results = [];
 
   /// The card currently being shown to the user.
-  WordEntry get current => words[_index];
+  ///
+  /// Throws [StateError] if the session is complete or was constructed with
+  /// an empty word list.
+  WordEntry get current {
+    if (_index >= words.length) {
+      throw StateError(
+        'PracticeSession.current accessed when session is complete or empty '
+        '(index: $_index, length: ${words.length})',
+      );
+    }
+    return words[_index];
+  }
 
   /// 1-based position of the current card (for display: "3 / 10").
   int get cardNumber => _index + 1;

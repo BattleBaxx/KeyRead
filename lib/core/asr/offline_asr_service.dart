@@ -241,7 +241,7 @@ class OfflineAsrService {
     if (_disposed || generation != _generation) return;
 
     try {
-      final stream = _recognizer.createStream();
+      _stream = _recognizer.createStream();
       final recorder = _recorder ??= AudioRecorder();
       final audioStream = await recorder.startStream(
         const RecordConfig(
@@ -252,12 +252,12 @@ class OfflineAsrService {
       );
       if (_disposed || generation != _generation) {
         // A stop/dispose landed while capture was starting; undo everything.
-        stream.free();
+        _stream?.free();
+        _stream = null;
         await recorder.stop();
         return;
       }
 
-      _stream = stream;
       sessionState.value = AsrSessionState(
         permission: permission,
         isListening: true,
@@ -333,7 +333,10 @@ class OfflineAsrService {
   }
 
   /// Tears down capture and returns the final decoded transcript.
-  Future<String> _stopCapture() async {
+  ///
+  /// Pass [emitFinal] as `false` on the error path to suppress broadcasting
+  /// the partial text as a completed utterance via [_finalController].
+  Future<String> _stopCapture({bool emitFinal = true}) async {
     // Invalidate in-flight chunk callbacks before awaiting anything.
     _generation++;
     final stream = _stream;
@@ -363,14 +366,16 @@ class OfflineAsrService {
       }
     }
 
-    _lastFinalText = finalText;
+    if (emitFinal) _lastFinalText = finalText;
     if (!_disposed) {
       sessionState.value = AsrSessionState(
         permission: sessionState.value.permission,
         isListening: false,
         partialText: finalText,
       );
-      _finalController.add(finalText);
+      if (emitFinal) {
+        _finalController.add(finalText);
+      }
     }
     return finalText;
   }
@@ -379,7 +384,7 @@ class OfflineAsrService {
   Future<void> _failListening(Object error, int generation) async {
     if (_disposed || generation != _generation) return;
     debugPrint('OfflineAsrService: $error');
-    await _stopCapture();
+    await _stopCapture(emitFinal: false);
     if (!_disposed && !sessionState.value.isListening) {
       sessionState.value = AsrSessionState(
         permission: sessionState.value.permission,

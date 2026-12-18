@@ -86,4 +86,24 @@ void main() {
       expect(session.gotItCount, 3);
     });
   });
+
+  group('bounds', () {
+    test('current throws StateError when session is complete', () {
+      final session = PracticeSession([_makeEntry('solo')]);
+      session.advance(true);
+      expect(session.isComplete, isTrue);
+      expect(
+        () => session.current,
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('current throws StateError when constructed with empty word list', () {
+      final session = PracticeSession([]);
+      expect(
+        () => session.current,
+        throwsA(isA<StateError>()),
+      );
+    });
+  });
 }

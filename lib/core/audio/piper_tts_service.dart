@@ -274,6 +274,12 @@ class PiperTtsService {
       _workerStartTimeout,
       onTimeout: () {
         _workerIsolate?.kill(priority: Isolate.immediate);
+        _workerIsolate = null;
+        _replySubscription?.cancel();
+        _replySubscription = null;
+        _replyPort?.close();
+        _replyPort = null;
+        _readyCompleter = null;
         throw TimeoutException(
           'Piper synthesis isolate did not start',
           _workerStartTimeout,
@@ -395,7 +401,7 @@ class PiperTtsService {
     // it has finished playing (guarded so a newer utterance is not cleared).
     final clearAtMs = clipDuration.inMilliseconds + _playbackTailMs;
     Future<void>.delayed(Duration(milliseconds: clearAtMs), () {
-      if (_generation == generation) {
+      if (!_disposed && _generation == generation) {
         _setPlayback(activeId: null, isSpeaking: false);
       }
     });
@@ -416,6 +422,7 @@ class PiperTtsService {
 
   /// Releases the background synthesis isolate and audio resources.
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     _generation++;
     for (final completer in _pendingSyntheses.values) {
@@ -431,11 +438,22 @@ class PiperTtsService {
     }
     _readyCompleter = null;
     _workerPort?.send(<Object?>['shutdown']);
-    _workerIsolate?.kill(priority: Isolate.immediate);
-    _workerIsolate = null;
     _workerPort = null;
-    _replySubscription?.cancel();
-    _replyPort?.close();
+
+    final isolate = _workerIsolate;
+    final sub = _replySubscription;
+    final port = _replyPort;
+    _workerIsolate = null;
+    _replySubscription = null;
+    _replyPort = null;
+
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      isolate?.kill(priority: Isolate.immediate);
+      sub?.cancel();
+      port?.close();
+    });
+
+    FlutterPcmSound.release().ignore();
     playbackState.dispose();
   }
 }

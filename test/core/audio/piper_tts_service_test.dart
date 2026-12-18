@@ -1,3 +1,9 @@
+// PiperTtsService requires a real ONNX model on disk and FlutterPcmSound
+// platform channel — both unavailable in unit tests. Integration tests
+// for this class live in integration_test/piper_tts_integration_test.dart
+// (not yet written). The dispose() fixes are covered by code review and
+// manual verification.
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
