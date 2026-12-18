@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../practice/practice_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import '../../data/database/user_database.dart';
@@ -208,8 +209,11 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   }
 
   Widget _buildListHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: AppSpacing.gutterXs,
+      runSpacing: AppSpacing.gutterXs,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutterXs),
@@ -218,34 +222,41 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
             style: AppTypography.labelSm.copyWith(letterSpacing: 0.8),
           ),
         ),
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.gutterXs),
-          decoration: BoxDecoration(
-            color: AppColors.lightSurfaceContainer,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-            border: Border.all(
-              color: AppColors.lightOutlineVariant,
-              width: 2,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.gutterXs),
+              decoration: BoxDecoration(
+                color: AppColors.lightSurfaceContainer,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+                border: Border.all(
+                  color: AppColors.lightOutlineVariant,
+                  width: 2,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildFilterTab(
+                    key: const Key('tab_recent'),
+                    label: 'Recent',
+                    selected: _filter == WordListFilter.recent,
+                    onTap: () => setState(() => _filter = WordListFilter.recent),
+                  ),
+                  const SizedBox(width: AppSpacing.gutterXs),
+                  _buildFilterTab(
+                    key: const Key('tab_saved'),
+                    label: 'Saved',
+                    selected: _filter == WordListFilter.saved,
+                    onTap: () => setState(() => _filter = WordListFilter.saved),
+                  ),
+                ],
+              ),
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildFilterTab(
-                key: const Key('tab_recent'),
-                label: 'Recent',
-                selected: _filter == WordListFilter.recent,
-                onTap: () => setState(() => _filter = WordListFilter.recent),
-              ),
-              const SizedBox(width: AppSpacing.gutterXs),
-              _buildFilterTab(
-                key: const Key('tab_saved'),
-                label: 'Saved',
-                selected: _filter == WordListFilter.saved,
-                onTap: () => setState(() => _filter = WordListFilter.saved),
-              ),
-            ],
-          ),
+            const SizedBox(width: AppSpacing.gutterXs),
+            _buildPracticePill(),
+          ],
         ),
       ],
     );
@@ -279,6 +290,39 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                 : AppColors.lightOnSurfaceVariant,
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPracticePill() {
+    return GestureDetector(
+      key: const Key('tab_practice'),
+      behavior: HitTestBehavior.opaque,
+      onTap: _openPractice,
+      child: AnimatedContainer(
+        duration: AppSpacing.keycapPressDuration,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.gutterMd,
+          vertical: AppSpacing.gutterXs,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.cobaltElectric,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+        ),
+        child: Text(
+          '▶ Practice',
+          style: AppTypography.labelSm.copyWith(
+            color: AppColors.lightOnPrimary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openPractice() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PracticeScreen(),
       ),
     );
   }

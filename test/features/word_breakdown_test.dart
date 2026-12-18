@@ -114,6 +114,9 @@ class _InMemoryWordsRepository implements WordsRepository {
 
   @override
   Future<WordEntry?> getWordById(int id) async => null;
+
+  @override
+  Future<List<WordEntry>> getRandomFilteredWords(int count) async => [];
 }
 
 void main() {

@@ -1,0 +1,166 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/keycap_button.dart';
+import '../../../data/models/word_entry.dart';
+import '../../word_breakdown/widgets/phonics_tile.dart';
+
+/// Flashcard widget for a practice session.
+///
+/// Shows the word on the front face. Tapping reveals the phonics breakdown,
+/// definition, and two rating buttons (Got it / Didn't get it).
+class PracticeCard extends StatefulWidget {
+  const PracticeCard({
+    super.key,
+    required this.entry,
+    required this.onGotIt,
+    required this.onDidntGetIt,
+  });
+
+  final WordEntry entry;
+  final VoidCallback onGotIt;
+  final VoidCallback onDidntGetIt;
+
+  @override
+  State<PracticeCard> createState() => _PracticeCardState();
+}
+
+class _PracticeCardState extends State<PracticeCard> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 200),
+      child: _revealed ? _buildBack() : _buildFront(),
+    );
+  }
+
+  Widget _buildFront() {
+    return Material(
+      key: const ValueKey('practice_card_front'),
+      color: AppColors.lightSurfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
+      ),
+      child: InkWell(
+        key: const Key('practice_card_tap'),
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        onTap: () => setState(() => _revealed = true),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.gutterLg),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                widget.entry.word,
+                style: AppTypography.headlineSm,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.gutterSm),
+              Text(
+                'Tap to reveal',
+                style: AppTypography.labelSm.copyWith(
+                  color: AppColors.lightOnSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBack() {
+    return Material(
+      key: const ValueKey('practice_card_back'),
+      color: AppColors.lightSurfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.gutterLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.entry.word,
+              style: AppTypography.headlineSm,
+            ),
+            const SizedBox(height: AppSpacing.gutterSm),
+            Wrap(
+              spacing: AppSpacing.gutterSm,
+              runSpacing: AppSpacing.gutterSm,
+              children: [
+                for (final chunk in widget.entry.chunks)
+                  PhonicsTile(
+                    chunk: chunk,
+                    onTap: () {},
+                    compact: true,
+                  ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.gutterSm),
+            const Divider(
+              color: AppColors.lightSurfaceContainer,
+              thickness: 1,
+              height: 1,
+            ),
+            const SizedBox(height: AppSpacing.gutterSm),
+            Text(
+              widget.entry.simpleMeaning,
+              style: AppTypography.bodyMd.copyWith(
+                fontStyle: FontStyle.italic,
+                color: AppColors.lightOnSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.gutterLg),
+            Row(
+              children: [
+                Expanded(
+                  child: KeycapButton(
+                    key: const Key('practice_got_it'),
+                    variant: KeycapVariant.cobalt,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.gutterMd,
+                      vertical: AppSpacing.gutterSm,
+                    ),
+                    semanticLabel: 'Got it',
+                    onTap: widget.onGotIt,
+                    child: Text(
+                      '✓  Got it',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.lightOnPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.gutterSm),
+                Expanded(
+                  child: KeycapButton(
+                    key: const Key('practice_didnt_get_it'),
+                    variant: KeycapVariant.neutral,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.gutterMd,
+                      vertical: AppSpacing.gutterSm,
+                    ),
+                    semanticLabel: "Didn't get it",
+                    onTap: widget.onDidntGetIt,
+                    child: Text(
+                      '✗  Didn\'t get it',
+                      style: AppTypography.labelSm.copyWith(
+                        color: AppColors.lightOnSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
