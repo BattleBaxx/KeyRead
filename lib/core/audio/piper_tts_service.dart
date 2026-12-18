@@ -274,6 +274,11 @@ class PiperTtsService {
       _workerStartTimeout,
       onTimeout: () {
         _workerIsolate?.kill(priority: Isolate.immediate);
+        _workerIsolate = null;
+        _replySubscription?.cancel();
+        _replySubscription = null;
+        _replyPort?.close();
+        _replyPort = null;
         throw TimeoutException(
           'Piper synthesis isolate did not start',
           _workerStartTimeout,
@@ -431,11 +436,22 @@ class PiperTtsService {
     }
     _readyCompleter = null;
     _workerPort?.send(<Object?>['shutdown']);
-    _workerIsolate?.kill(priority: Isolate.immediate);
-    _workerIsolate = null;
     _workerPort = null;
-    _replySubscription?.cancel();
-    _replyPort?.close();
+
+    final isolate = _workerIsolate;
+    final sub = _replySubscription;
+    final port = _replyPort;
+    _workerIsolate = null;
+    _replySubscription = null;
+    _replyPort = null;
+
+    Future<void>.delayed(const Duration(milliseconds: 500), () {
+      isolate?.kill(priority: Isolate.immediate);
+      sub?.cancel();
+      port?.close();
+    });
+
+    FlutterPcmSound.release().ignore();
     playbackState.dispose();
   }
 }
