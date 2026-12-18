@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/notifications/reminder_settings_provider.dart';
@@ -71,7 +71,7 @@ class _StubReminderNotifier extends ReminderSettingsNotifier {
 
 // ── Helper ───────────────────────────────────────────────────────────────────
 
-Widget buildSettingsScreen({
+Widget _buildSettingsScreen({
   required _TrackingUserDatabase db,
   required bool reminderEnabled,
 }) {
@@ -94,7 +94,7 @@ void main() {
   testWidgets('renders all three sections', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     expect(find.text('Daily reminder'), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
   testWidgets('toggle on shows reminder time row', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('reminder_time_row')), findsNothing);
@@ -120,7 +120,7 @@ void main() {
   testWidgets('toggle off hides reminder time row', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: true));
+        _buildSettingsScreen(db: db, reminderEnabled: true));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('reminder_time_row')), findsOneWidget);
@@ -134,7 +134,7 @@ void main() {
   testWidgets('clear history shows confirmation dialog', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clear_history_row')));
@@ -147,7 +147,7 @@ void main() {
   testWidgets('confirming clear history calls clearHistory', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clear_history_row')));
@@ -163,7 +163,7 @@ void main() {
       (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clear_bookmarks_row')));
@@ -178,7 +178,7 @@ void main() {
   testWidgets('cancelling dialog does not call clearHistory', (tester) async {
     final db = _TrackingUserDatabase();
     await tester.pumpWidget(
-        buildSettingsScreen(db: db, reminderEnabled: false));
+        _buildSettingsScreen(db: db, reminderEnabled: false));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('clear_history_row')));
