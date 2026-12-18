@@ -12,6 +12,7 @@ void main() {
     totalActiveDays: 18,
     weekActivity: [true, true, false, true, false, false, false],
     wordsMastered: 7,
+    bestStreak: 11,
   );
 
   Widget buildApp({ProgressStats stats = testStats}) {
@@ -23,7 +24,7 @@ void main() {
     );
   }
 
-  testWidgets('renders all five stat labels', (tester) async {
+  testWidgets('renders all six stat labels', (tester) async {
     await tester.pumpWidget(buildApp());
     await tester.pumpAndSettle();
 
@@ -32,6 +33,8 @@ void main() {
     expect(find.text('Day Streak'), findsOneWidget);
     expect(find.text('Active Days'), findsOneWidget);
     expect(find.text('Words Mastered'), findsOneWidget);
+    expect(find.text('Best Streak'), findsOneWidget);
+    expect(find.byKey(const Key('best_streak_card')), findsOneWidget);
   });
 
   testWidgets('displays correct stat values', (tester) async {
@@ -43,6 +46,35 @@ void main() {
     expect(find.text('5'), findsOneWidget);
     expect(find.text('18'), findsOneWidget);
     expect(find.text('7'), findsOneWidget);
+    expect(find.text('11'), findsOneWidget);
+  });
+
+  testWidgets('renders 30-day activity heatmap with 30 cells', (tester) async {
+    final last30 = List.generate(30, (i) => i.isEven);
+    final stats = ProgressStats(
+      wordsExplored: 42,
+      wordsSaved: 12,
+      currentStreak: 5,
+      totalActiveDays: 18,
+      weekActivity: const [true, true, false, true, false, false, false],
+      wordsMastered: 7,
+      bestStreak: 11,
+      last30Days: last30,
+    );
+    await tester.pumpWidget(buildApp(stats: stats));
+    await tester.pumpAndSettle();
+
+    final heatmap = find.byKey(const Key('activity_heatmap'));
+    expect(heatmap, findsOneWidget);
+    expect(find.text('LAST 30 DAYS'), findsOneWidget);
+    expect(find.text('30 days ago'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+
+    final cells = find.descendant(
+      of: find.descendant(of: heatmap, matching: find.byType(GridView)),
+      matching: find.byType(DecoratedBox),
+    );
+    expect(cells, findsNWidgets(30));
   });
 
   testWidgets('renders 7 day labels for weekly activity', (tester) async {
@@ -109,6 +141,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Words Mastered'), findsOneWidget);
-    expect(find.text('0'), findsNWidgets(5));
+    expect(find.text('Best Streak'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(6));
   });
 }

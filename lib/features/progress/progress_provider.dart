@@ -12,6 +12,8 @@ class ProgressStats {
     required this.totalActiveDays,
     required this.weekActivity,
     this.wordsMastered = 0,
+    this.bestStreak = 0,
+    this.last30Days = const [],
   });
 
   /// Total unique words looked up (history table count).
@@ -32,6 +34,13 @@ class ProgressStats {
 
   /// Total practiced words with a correct streak of 2 or more.
   final int wordsMastered;
+
+  /// Longest consecutive daily streak recorded across all activity dates.
+  final int bestStreak;
+
+  /// 30-element list ordered oldest (`today - 29`) to newest (`today`).
+  /// `true` means the user was active that day.
+  final List<bool> last30Days;
 }
 
 /// Builds [ProgressStats] from the given [UserDatabase].
@@ -48,6 +57,12 @@ Future<ProgressStats> buildProgressStats(
   final allDates = await db.getAllActivityDates();
   final refDate = today ?? DateTime.now();
   final streak = StreakService.computeStreak(allDates, today: refDate);
+  final bestStreak = StreakService.computeLongestStreak(allDates);
+  final last30Days = StreakService.buildRecentActivity(
+    allDates,
+    today: refDate,
+    days: 30,
+  );
 
   // Normalize to UTC midnight so stepping across Monday–Sunday is immune to
   // local DST transitions (23-hour / 25-hour days).
@@ -67,6 +82,8 @@ Future<ProgressStats> buildProgressStats(
     totalActiveDays: allDates.length,
     weekActivity: weekActivity,
     wordsMastered: masteredCount,
+    bestStreak: bestStreak,
+    last30Days: last30Days,
   );
 }
 
