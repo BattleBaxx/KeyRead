@@ -8,6 +8,7 @@ import '../practice/practice_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import '../../data/database/user_database.dart';
+import '../settings/settings_screen.dart';
 import 'bookmarks_provider.dart';
 import 'widgets/streak_badge.dart';
 import 'widgets/wotd_card.dart';
@@ -202,6 +203,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
             loading: () => const SizedBox.shrink(),
             error: (_, __) => const SizedBox.shrink(),
             data: (streak) => StreakBadge(streak: streak),
+          ),
+          const SizedBox(width: AppSpacing.gutterXs),
+          IconButton(
+            key: const Key('settings_button'),
+            icon: const Icon(Icons.settings),
+            color: AppColors.lightOnSurfaceVariant,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SettingsScreen(),
+              ),
+            ),
           ),
         ],
       ),

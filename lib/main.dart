@@ -3,15 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/ads/ad_banner.dart';
 import 'core/audio/piper_tts_service.dart';
+import 'core/notifications/reminder_service.dart';
 import 'core/theme/app_theme.dart';
 import 'data/database/user_database.dart';
 import 'data/repositories/words_repository.dart';
 import 'features/bookmarks/bookmarks_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Start the ads SDK in the background; it never blocks app startup.
   AdConfig.initialize().ignore();
+  await ReminderService().init();
   runApp(const ProviderScope(child: KeyReadApp()));
 }
 
