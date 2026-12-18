@@ -8,6 +8,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private const val INTENT_CHANNEL = "com.battlebaxx.keyread/intent"
+        private const val WIDGET_CHANNEL = "com.battlebaxx.keyread/widget"
         private const val EXTRA_WORD = "extra_word"
     }
 
@@ -29,6 +30,30 @@ class MainActivity : FlutterActivity() {
             }
         }
         intentChannel = channel
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WIDGET_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateWotdWidget" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val word = args?.get("word") as? String ?: ""
+                    val chunks = args?.get("chunks") as? String ?: ""
+                    val meaning = args?.get("meaning") as? String ?: ""
+                    val streak = (args?.get("streak") as? Number)?.toInt() ?: 0
+                    KeyReadWotdWidgetProvider.saveAndRefresh(
+                        context = this,
+                        word = word,
+                        chunks = chunks,
+                        meaning = meaning,
+                        streak = streak,
+                    )
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

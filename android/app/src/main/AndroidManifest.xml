@@ -37,6 +37,17 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name=".KeyReadWotdWidgetProvider"
+            android:exported="true"
+            android:label="KeyRead Word of the Day">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/keyread_wotd_widget_info" />
+        </receiver>
         <!-- AdMob App ID. This is Google's TEST app ID; replace it with your
              own from https://admob.google.com before publishing (and update
              AdConfig.bannerAdUnitId in lib/core/ads/ad_banner.dart). -->
