@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import 'core/ads/ad_banner.dart';
 import 'core/audio/piper_tts_service.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/reminder_settings_provider.dart';
+import 'core/platform/word_intent_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'data/database/user_database.dart';
@@ -12,6 +15,7 @@ import 'data/repositories/words_repository.dart';
 import 'features/bookmarks/bookmarks_screen.dart';
 import 'features/onboarding/onboarding_provider.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/word_breakdown/word_breakdown_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,15 +47,78 @@ final appInitializationProvider = FutureProvider<void>((ref) async {
   ]);
 });
 
-class KeyReadApp extends ConsumerWidget {
+class KeyReadApp extends ConsumerStatefulWidget {
   const KeyReadApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<KeyReadApp> createState() => _KeyReadAppState();
+}
+
+class _KeyReadAppState extends ConsumerState<KeyReadApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  StreamSubscription<String>? _intentSub;
+  bool _initialIntentChecked = false;
+  String? _queuedWord;
+
+  @override
+  void initState() {
+    super.initState();
+    final intentService = ref.read(wordIntentServiceProvider);
+    _intentSub = intentService.wordStream.listen(_handleIncomingWord);
+    if (!_initialIntentChecked) {
+      _initialIntentChecked = true;
+      intentService.getInitialWord().then((word) {
+        if (!mounted || word == null) return;
+        _handleIncomingWord(word);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _intentSub?.cancel();
+    super.dispose();
+  }
+
+  void _handleIncomingWord(String word) {
+    _queuedWord = word;
+    if (ref.read(appInitializationProvider).hasValue) {
+      _flushQueuedWord();
+    }
+  }
+
+  void _flushQueuedWord() {
+    final word = _queuedWord;
+    if (word == null) return;
+    _queuedWord = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final navigator = _navigatorKey.currentState;
+      if (navigator == null) {
+        _queuedWord ??= word;
+        return;
+      }
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => WordBreakdownScreen(word: word),
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen<AsyncValue<void>>(appInitializationProvider, (_, next) {
+      if (next.hasValue) {
+        _flushQueuedWord();
+      }
+    });
+
     final initAsync = ref.watch(appInitializationProvider);
     final themeModeAsync = ref.watch(themeModeProvider);
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'KeyRead',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
