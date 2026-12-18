@@ -9,11 +9,12 @@ A Flutter phonics dictionary Android app that helps users learn word pronunciati
 - **State management:** Riverpod 3.5.x (`AsyncNotifierProvider`, `FutureProvider.family`, `FutureProvider.autoDispose`)
 - **Databases:** sqflite — two separate DBs:
   - `words.db` — bundled read-only phonics dictionary (`entries` + `chunks` tables)
-  - `user_data.db` — user bookmarks, history, activity streaks
-- **TTS:** Piper ONNX model running in a background Dart isolate (`piper_tts_service.dart`)
+  - `user_data.db` (v3) — user bookmarks, history, activity streaks, and spaced-repetition `practice_progress`
+- **TTS:** Piper ONNX model running in a background Dart isolate (`piper_tts_service.dart`), default 1.0x speed
 - **Audio:** `flutter_pcm_sound` for PCM playback
 - **Notifications:** `flutter_local_notifications` + `timezone` for daily reminders
 - **Ads:** `google_mobile_ads` (currently using test IDs)
+- **CI:** GitHub Actions (`.github/workflows/ci.yml`) running `flutter analyze` and `flutter test` on pushes/PRs to `main`
 - **Testing:** `flutter_test` + `sqflite_common_ffi` for in-memory DB tests
 
 ## Project Structure
@@ -25,20 +26,21 @@ lib/
     audio/         — PiperTtsService, PiperConfig, PcmBufferCache
     notifications/ — ReminderService, reminder settings provider
     streak/        — StreakService (pure computation)
-    theme/         — AppColors, AppSpacing, AppTypography, KeycapStyle, AppTheme
+    theme/         — AppColors, AppPalette, AppSpacing, AppTypography, KeycapStyle, AppTheme, themeModeProvider
     widgets/       — KeycapButton
     wotd/          — WotdService (word of the day)
   data/
-    database/      — UserDatabase, WordsDatabase
+    database/      — UserDatabase (v3), WordsDatabase
     models/        — WordEntry, PhonicsChunk
-    repositories/  — WordsRepository (read-only queries)
+    repositories/  — WordsRepository (read-only queries, homophones, tricky words, patterns)
   features/
     bookmarks/     — Home screen, bookmarks/recent lists, providers
     onboarding/    — First-launch 4-page onboarding tutorial
-    practice/      — Practice mode (flashcard quiz)
-    progress/      — Progress dashboard (stats + weekly activity)
-    settings/      — Settings screen + reminder toggle + replay tutorial
-    word_breakdown/ — Word detail screen, phonics tiles, search bar
+    patterns/      — Tricky phonics patterns guide (10 rules + word lists)
+    practice/      — Practice mode (Random / Due / Saved / Tricky decks, SRS, card audio)
+    progress/      — Progress dashboard (stats, Words Mastered, weekly activity)
+    settings/      — Settings screen (appearance/theme, reminders, data, replay tutorial)
+    word_breakdown/ — Word detail screen, phonics tiles, homophones strip, search bar
 ```
 
 ## Conventions
@@ -48,6 +50,7 @@ lib/
 - **Commits:** No `Co-Authored-By` lines. Short imperative messages.
 - **Code style:** Follow existing patterns. Riverpod providers at bottom of file. Private helpers prefixed with `_`.
 - **Material imports:** Always import `package:material_ui/material_ui.dart` (never `package:flutter/material.dart`).
+- **Theming:** Always read colors from `context.palette` (`AppPalette` `ThemeExtension`), never hardcoded `AppColors.*` inside widgets, so Light and Dark modes stay consistent. `context.palette` defaults to `AppPalette.light` when no extension is registered (e.g. plain `MaterialApp()` in widget tests).
 - **Unused parameters:** Use single underscores `(_, _)` (avoid `unnecessary_underscores`).
 - **Accessibility:** Wrap custom `GestureDetector` controls in `Semantics`; maintain ≥48×48dp touch targets.
 - **Theme tokens:** `AppTypography` tokens are `displayLg`, `displayLgMobile`, `headlineLg`, `headlineLgMobile`, `headlineSm`, `titleLg`, `titleMd`, `bodyLg`, `bodyMd`, `labelLg`, `labelSm`, `monoMd` (no `titleSm`).
@@ -56,20 +59,24 @@ lib/
 ## Key Patterns
 
 - **Atomic asset writes & versioning:** `WordsDatabase.syncAsset()` (`words_db_version`) and `PiperTtsService.syncModelAssets()` (`piper_model_version`) write to `.tmp` with `flush: true`, atomically rename into place, clean up `.tmp` on failure, and only persist the version key after success.
-- **Batch queries:** `WordsRepository` uses `_attachChunks()` to batch-fetch chunks in a single `IN (?)` query; `getWords()` fetches multiple headwords in one round-trip.
-- **DB concurrency & atomicity:** `UserDatabase` and `WordsDatabase` use `Future<Database>? _openFuture` to prevent concurrent open races; `toggleBookmark()` is wrapped in a SQLite transaction.
-- **PiperTtsService:** Guards `FlutterPcmSound.setup()` so repeated utterances skip redundant platform re-init until `stop()`/`dispose()`. Accepts optional `activeId` (`word_<id>`, `chunk_<id>_<order>`, `tip_...`, `meaning_...`) to avoid single-chunk collisions. Exposes `PiperTtsService.forTesting(...)` for unit/widget tests. `dispose()` uses a 500ms delayed force-kill after graceful shutdown.
+- **Batch queries:** `WordsRepository` uses `_attachChunks()` to batch-fetch chunks in a single `IN (?)` query; `getWords()` fetches multiple headwords in one round-trip; `getRandomTrickyWords()` and `getWordsByPattern()` filter on `chunks` and attach chunks in batch.
+- **DB concurrency & atomicity:** `UserDatabase` and `WordsDatabase` use `Future<Database>? _openFuture` to prevent concurrent open races; `toggleBookmark()` and `recordPracticeResult()` run inside SQLite transactions.
+- **Spaced repetition (v3):** `UserDatabase.practice_progress` tracks `correct_count`, `miss_count`, `streak`, `next_review_at`, and `last_reviewed_at`. Intervals on correct answer: streak 1 → 1d, 2 → 3d, 3 → 7d, 4+ → 14d; miss resets streak to 0 and schedules immediate review. Mastered = `streak >= 2`.
+- **PiperTtsService:** Keeps `1.0x` default speed. Guards `FlutterPcmSound.setup()` so repeated utterances skip redundant platform re-init until `stop()`/`dispose()`. Accepts optional `activeId` (`word_<id>`, `chunk_<id>_<order>`, `tip_...`, `meaning_...`) to avoid single-chunk collisions. Exposes `PiperTtsService.forTesting(...)` for unit/widget tests. `dispose()` uses a 500ms delayed force-kill after graceful shutdown.
 - **DST-safe dates:** Normalize calendar dates to `DateTime.utc(d.year, d.month, d.day)` before stepping/diffing (`StreakService`, `WotdService`, `buildProgressStats`). `BookmarksScreen` uses `WidgetsBindingObserver` to refresh WOTD and streak on `AppLifecycleState.resumed`.
 - **Read-only phonics tiles:** `PhonicsTile.onTap` is nullable (`VoidCallback?`); omit `onTap` on read-only tiles (`WotdCard`, `PracticeCard`) so parent taps propagate without haptics.
-- **Fresh stats:** `progressStatsProvider` uses `FutureProvider.autoDispose` so stats reload fresh on every visit to `ProgressScreen`.
+- **Fresh stats & patterns:** `progressStatsProvider` and `patternWordsProvider` use `FutureProvider.autoDispose` so data reloads fresh on every visit.
+- **Homophones:** `homophonesProvider` on `WordBreakdownScreen` queries `WordsRepository.getHomophonesByIpa()`, excludes the current word, deduplicates by lowercase spelling, and renders a horizontal `SOUNDS LIKE` chip strip.
+- **Theme mode:** `themeModeProvider` persists `theme_mode` (`light` | `dark` | `system`, defaulting to `ThemeMode.light`). `KeyReadApp` passes `theme: AppTheme.light`, `darkTheme: AppTheme.dark`, and `themeMode`.
 - **First-launch routing:** `KeyReadApp` → `_OnboardingGate` (`onboarding_completed` pref) → `OnboardingScreen` (first launch replaces with `BookmarksScreen` + pushes `WordBreakdownScreen(word: 'receipt')`; Settings replay uses `isReplay: true`).
 - **Adaptive ads:** `AdBanner` uses `AdSize.getLargeAnchoredAdaptiveBannerAdSize(width)` with exponential backoff retries and `WidgetsBindingObserver` resume recovery.
 
 ## Notes
 
-- All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10). Onboarding (PR #11) and Progress Dashboard (PR #12) are merged on `main`.
-- Baseline test suite: **199 passing tests** (`flutter test`).
+- All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10).
+- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17).
+- Baseline verification on `main`: **0 `flutter analyze` issues**, **228 passing tests** (`flutter test`).
 - Unused `cupertino_icons` and `permission_handler` were removed (notifications use `flutter_local_notifications`'s built-in permission API).
 - Voice search / ASR was permanently removed (CR-05). No `sherpa_onnx` dependency. `assets/asr/` directory no longer exists.
-- AdMob IDs are still test IDs — real IDs pending (`lib/core/ads/ad_banner.dart` & `android/app/src/main/AndroidManifest.xml`).
+- Remaining pre-release items requiring owner credentials: real AdMob App/Unit IDs (`lib/core/ads/ad_banner.dart` & `android/app/src/main/AndroidManifest.xml`) + GDPR/UMP consent if targeting EU/UK, and Play Store release signing / privacy policy link.
 - `.gitignore` ignores `docs/design/` and `docs/superpowers/` (while `docs/CODE_REVIEW_TRACKER.md` and explicitly tracked specs/plans remain tracked in git).

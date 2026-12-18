@@ -92,7 +92,9 @@ On first launch the app atomically copies the database and voice model out of it
 4. Switch pronunciations with the segmented toggle when a word has more than one.
 5. The meaning card at the bottom carries a plain-language definition you can hear.
 6. The bookmark button files the word under Saved; everything you open lands in Recent.
-7. Tap **Practice** on the home screen for a quick 10-card flashcard quiz, check the **Progress** dashboard icon in the header for stats and weekly activity, or enable daily reminders and replay the onboarding tutorial in Settings.
+7. Tap **Practice** on the home screen to quiz yourself with *Random*, *Due*, *Saved*, or *Tricky* flashcard decks (with spaced-repetition mastery and card audio).
+8. Tap **Patterns** to browse words by tricky spelling rules (silent K/W/GH/B/E, PH → F, soft C/G, TION → SH, S → Z).
+9. Open the **Progress** dashboard icon in the header for stats, *Words Mastered*, and weekly activity, or customize **Theme** (Light / Dark / System), daily reminders, and tutorial replay in Settings.
 
 ## The dictionary
 
@@ -121,11 +123,11 @@ flowchart LR
 | `lib/core/audio` | The Piper engine: voice config parsing, IPA-to-ID tokenization, ONNX inference in a background isolate, PCM playback and clip caching. |
 | `lib/core/notifications` | Daily local reminder scheduling and settings state. |
 | `lib/core/streak` | Pure daily-open streak computation. |
-| `lib/core/theme` | Colors, typography and keycap styles. |
+| `lib/core/theme` | Light & dark color palettes (`AppPalette`), theme mode persistence, typography, and keycap styles. |
 | `lib/core/widgets` | Shared UI components such as `KeycapButton`. |
 | `lib/core/wotd` | Word of the Day selection and caching. |
-| `lib/data` | SQLite databases, repositories and immutable models. |
-| `lib/features` | The screens: home & bookmarks, onboarding tutorial, word breakdown, practice flashcards, progress dashboard, and settings. |
+| `lib/data` | SQLite databases (`words.db`, `user_data.db` v3), repositories and immutable models. |
+| `lib/features` | The screens: home & bookmarks, onboarding tutorial, tricky phonics patterns, word breakdown (with homophones), practice flashcards (with SRS decks), progress dashboard, and settings. |
 
 ## Development
 
