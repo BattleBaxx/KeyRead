@@ -140,6 +140,35 @@ class WordsRepository {
     }).toList();
   }
 
+  /// Returns up to [count] distinct random [WordEntry] objects from the
+  /// filtered word pool (5–12 chars, no hyphens, no spaces) that contain at
+  /// least one tricky phonics chunk (`is_tricky = 1`).
+  ///
+  /// May return fewer than [count] entries if the pool is smaller than [count].
+  Future<List<WordEntry>> getRandomTrickyWords(int count) async {
+    if (count <= 0) return [];
+    final entryRows = await _database.rawQuery(
+      'SELECT * FROM $entriesTable '
+      'WHERE LENGTH(word) BETWEEN 5 AND 12 '
+      "AND word NOT LIKE '%-%' "
+      "AND word NOT LIKE '% %' "
+      'AND EXISTS ('
+      'SELECT 1 FROM $chunksTable c '
+      'WHERE c.entry_id = $entriesTable.id AND c.is_tricky = 1'
+      ') '
+      'ORDER BY RANDOM() LIMIT ?',
+      [count],
+    );
+    final chunksByEntryId = await _attachChunks(entryRows);
+    return entryRows.map((row) {
+      final entryId = row['id'] as int;
+      return WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
+      );
+    }).toList();
+  }
+
   /// Returns all entries for each word in [words] in a single round-trip,
   /// keyed by lowercase word spelling.
   ///

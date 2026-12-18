@@ -13,11 +13,12 @@ void main() {
     raw = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (database, version) async {
           await database.execute(UserDatabase.createBookmarksTableSql);
           await database.execute(UserDatabase.createHistoryTableSql);
           await database.execute(UserDatabase.createActivityDaysTableSql);
+          await database.execute(UserDatabase.createPracticeProgressTableSql);
         },
       ),
     );
@@ -33,6 +34,7 @@ void main() {
       final stats = await buildProgressStats(db);
       expect(stats.wordsExplored, 0);
       expect(stats.wordsSaved, 0);
+      expect(stats.wordsMastered, 0);
       expect(stats.currentStreak, 0);
       expect(stats.totalActiveDays, 0);
       expect(stats.weekActivity, hasLength(7));
@@ -76,6 +78,23 @@ void main() {
       final stats = await buildProgressStats(db);
       final todayIndex = DateTime.now().weekday - 1; // Monday=0
       expect(stats.weekActivity[todayIndex], isTrue);
+    });
+
+    test('counts mastered words with streak >= 2', () async {
+      await db.recordPracticeResult('island', gotIt: true);
+      await db.recordPracticeResult('castle', gotIt: true);
+      await db.recordPracticeResult('castle', gotIt: true);
+      await db.recordPracticeResult('receipt', gotIt: true);
+      await db.recordPracticeResult('receipt', gotIt: true);
+      await db.recordPracticeResult('receipt', gotIt: true);
+
+      final stats = await buildProgressStats(db);
+      expect(stats.wordsMastered, 2);
+
+      // Missing a mastered word resets its streak and drops mastered count.
+      await db.recordPracticeResult('castle', gotIt: false);
+      final updated = await buildProgressStats(db);
+      expect(updated.wordsMastered, 1);
     });
 
     test('computes weekActivity cleanly across DST spring-forward boundary',

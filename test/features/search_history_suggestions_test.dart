@@ -81,6 +81,8 @@ class _StubWordsRepository implements WordsRepository {
     int limit = 40,
   }) async =>
       [];
+  @override
+  Future<List<WordEntry>> getRandomTrickyWords(int count) async => [];
 }
 
 class _StubWordsRepositoryNotifier extends WordsRepositoryNotifier {
