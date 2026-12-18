@@ -75,6 +75,12 @@ class _StubWordsRepository implements WordsRepository {
   Future<WordEntry?> getWordById(int id) async => null;
   @override
   Future<List<WordEntry>> getRandomFilteredWords(int count) async => [];
+  @override
+  Future<List<WordEntry>> getWordsByPattern(
+    String chunkWhereClause, {
+    int limit = 40,
+  }) async =>
+      [];
 }
 
 class _StubWordsRepositoryNotifier extends WordsRepositoryNotifier {

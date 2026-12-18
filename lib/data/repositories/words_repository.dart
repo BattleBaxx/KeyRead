@@ -168,6 +168,34 @@ class WordsRepository {
     return result;
   }
 
+  /// Returns up to [limit] distinct [WordEntry] objects having at least one
+  /// chunk matching [chunkWhereClause], ordered shortest word first then by id.
+  ///
+  /// Returns an empty list when [limit] is less than or equal to zero.
+  Future<List<WordEntry>> getWordsByPattern(
+    String chunkWhereClause, {
+    int limit = 40,
+  }) async {
+    if (limit <= 0) return [];
+    final entryRows = await _database.rawQuery(
+      'SELECT $entriesTable.* FROM $entriesTable '
+      'INNER JOIN $chunksTable ON $chunksTable.entry_id = $entriesTable.id '
+      'WHERE ($chunkWhereClause) '
+      'GROUP BY $entriesTable.id '
+      'ORDER BY LENGTH($entriesTable.word) ASC, $entriesTable.id ASC '
+      'LIMIT ?',
+      [limit],
+    );
+    final chunksByEntryId = await _attachChunks(entryRows);
+    return entryRows.map((row) {
+      final entryId = row['id'] as int;
+      return WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
+      );
+    }).toList();
+  }
+
   /// Fetches all chunks for the given [entryRows] in a single query and groups
   /// them by entry id.
   ///
