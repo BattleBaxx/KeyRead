@@ -26,7 +26,7 @@ class StreakBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('🔥', style: TextStyle(fontSize: 13)),
+          Text('🔥', style: TextStyle(fontSize: AppTypography.labelSm.fontSize)),
           const SizedBox(width: 3),
           Text(
             '$streak',

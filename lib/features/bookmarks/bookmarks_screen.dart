@@ -39,13 +39,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
   void initState() {
     super.initState();
     _filter = widget.initialFilter;
-    _recordOpen();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _recordOpen());
   }
 
   Future<void> _recordOpen() async {
-    final db = await ref.read(userDatabaseProvider.future);
-    await db.recordAppOpen();
-    if (mounted) ref.invalidate(streakProvider);
+    try {
+      final db = await ref.read(userDatabaseProvider.future);
+      await db.recordAppOpen();
+      if (mounted) ref.invalidate(streakProvider);
+    } catch (_) {
+      // Ignore if database was closed while an unawaited _recordOpen was in flight.
+    }
   }
 
   void _openWord(String word) {
