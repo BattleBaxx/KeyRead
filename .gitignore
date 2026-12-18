@@ -55,3 +55,6 @@ app.*.map.json
 # Internal planning material — agent prompts, specs and design exports
 AGENTS.md
 docs/
+
+# Release keystore secrets — never commit
+android/key.properties
