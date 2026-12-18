@@ -27,21 +27,27 @@ lib/
     ads/           — AdBanner widget (anchored adaptive + retry)
     audio/         — PiperTtsService, PiperConfig, PcmBufferCache
     notifications/ — ReminderService, reminder settings provider
-    streak/        — StreakService (pure computation)
+    platform/      — WordIntentService (Android PROCESS_TEXT / extra_word MethodChannel)
+    preferences/   — ReadingPreferences, ReadingTextScale, AppHaptics
+    streak/        — StreakService (pure computation, longest streak, 30-day activity)
     theme/         — AppColors, AppPalette, AppSpacing, AppTypography, KeycapStyle, AppTheme, themeModeProvider
+    widget/        — HomeWidgetService (Android WOTD home screen widget MethodChannel)
     widgets/       — KeycapButton
     wotd/          — WotdService (word of the day)
   data/
     database/      — UserDatabase (v3), WordsDatabase
     models/        — WordEntry, PhonicsChunk
-    repositories/  — WordsRepository (read-only queries, homophones, tricky words, patterns)
+    repositories/  — WordsRepository (read-only queries, homophones, heteronyms, tricky words, patterns)
   features/
-    bookmarks/     — Home screen, bookmarks/recent lists, providers
+    bookmarks/     — Home screen, Tools hub strip, bookmarks/recent lists, providers
+    listen_spell/  — Listen & Spell audio quiz mode (SRS-integrated)
     onboarding/    — First-launch 4-page onboarding tutorial
     patterns/      — Tricky phonics patterns guide (10 rules + word lists)
+    phrase_reader/ — Paste-a-phrase tokenizer with tappable word lookup chips
     practice/      — Practice mode (Random / Due / Saved / Tricky decks, SRS, card audio)
-    progress/      — Progress dashboard (stats, Words Mastered, weekly activity)
-    settings/      — Settings screen (appearance/theme, reminders, data, replay tutorial)
+    progress/      — Progress dashboard (stats, Words Mastered, Best Streak, weekly row, 30-day heatmap)
+    settings/      — Settings screen (appearance/theme, reading comfort, haptics, reminders, data, replay tutorial)
+    tricky_pairs/  — Same Spelling (heteronyms) and Same Sound (homophones) explorer
     word_breakdown/ — Word detail screen, phonics tiles, homophones strip, search bar
 ```
 
@@ -65,7 +71,11 @@ lib/
 - **DB concurrency & atomicity:** `UserDatabase` and `WordsDatabase` use `Future<Database>? _openFuture` to prevent concurrent open races; `toggleBookmark()` and `recordPracticeResult()` run inside SQLite transactions.
 - **Spaced repetition (v3):** `UserDatabase.practice_progress` tracks `correct_count`, `miss_count`, `streak`, `next_review_at`, and `last_reviewed_at`. Intervals on correct answer: streak 1 → 1d, 2 → 3d, 3 → 7d, 4+ → 14d; miss resets streak to 0 and schedules immediate review. Mastered = `streak >= 2`.
 - **PiperTtsService:** Keeps `1.0x` default speed. Guards `FlutterPcmSound.setup()` so repeated utterances skip redundant platform re-init until `stop()`/`dispose()`. Accepts optional `activeId` (`word_<id>`, `chunk_<id>_<order>`, `tip_...`, `meaning_...`) to avoid single-chunk collisions. Exposes `PiperTtsService.forTesting(...)` for unit/widget tests. `dispose()` uses a 500ms delayed force-kill after graceful shutdown.
-- **DST-safe dates:** Normalize calendar dates to `DateTime.utc(d.year, d.month, d.day)` before stepping/diffing (`StreakService`, `WotdService`, `buildProgressStats`). `BookmarksScreen` uses `WidgetsBindingObserver` to refresh WOTD and streak on `AppLifecycleState.resumed`.
+- **DST-safe dates:** Normalize calendar dates to `DateTime.utc(d.year, d.month, d.day)` before stepping/diffing (`StreakService`, `WotdService`, `buildProgressStats`). `StreakService` also exposes `computeLongestStreak()` and `buildRecentActivity(days: 30)` for the Progress dashboard's `Best Streak` card and 3×10 heatmap. `BookmarksScreen` uses `WidgetsBindingObserver` to refresh WOTD and streak on `AppLifecycleState.resumed`.
+- **Android intents (`PROCESS_TEXT`):** `WordIntentService` (`com.battlebaxx.keyread/intent`) receives `getInitialWord` and `onWordIntent` from `MainActivity.kt` for `ACTION_PROCESS_TEXT` and `"extra_word"`, normalizes via `extractLookupWord()`, and routes through `KeyReadApp`'s navigator key.
+- **Android home widget:** `HomeWidgetService` (`com.battlebaxx.keyread/widget`) sends deduplicated `updateWotdWidget` payloads (`word`, `chunks`, `meaning`, `streak`) to `MainActivity.kt` / `KeyReadWotdWidgetProvider.kt`.
+- **Reading comfort & haptics:** `readingPreferencesProvider` persists `ReadingTextScale` (`standard` 1.0x / `large` 1.15x / `extraLarge` 1.30x), `extraLetterSpacing`, and `hapticsEnabled`; applied in `KeyReadApp` via `MaterialApp.builder` and synced to `AppHaptics.enabled` so leaf widgets call `AppHaptics.lightImpact()` synchronously without provider subscriptions.
+- **Android Gradle script:** `android/app/build.gradle.kts` imports `java.util.Properties` at the top because `android {}` DSL shadows `java`.
 - **Read-only phonics tiles:** `PhonicsTile.onTap` is nullable (`VoidCallback?`); omit `onTap` on read-only tiles (`WotdCard`, `PracticeCard`) so parent taps propagate without haptics.
 - **Fresh stats & patterns:** `progressStatsProvider` and `patternWordsProvider` use `FutureProvider.autoDispose` so data reloads fresh on every visit.
 - **Homophones:** `homophonesProvider` on `WordBreakdownScreen` queries `WordsRepository.getHomophonesByIpa()`, excludes the current word, deduplicates by lowercase spelling, and renders a horizontal `SOUNDS LIKE` chip strip.
@@ -76,8 +86,8 @@ lib/
 ## Notes
 
 - All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10).
-- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17).
-- Baseline verification on `main`: **0 `flutter analyze` issues**, **228 passing tests** (`flutter test`).
+- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25).
+- Baseline verification on `main`: **0 `flutter analyze` issues**, **307 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
 - Unused `cupertino_icons` and `permission_handler` were removed (notifications use `flutter_local_notifications`'s built-in permission API).
 - Voice search / ASR was permanently removed (CR-05). No `sherpa_onnx` dependency. `assets/asr/` directory no longer exists.
 - Remaining pre-release items requiring owner credentials: real AdMob App/Unit IDs (`lib/core/ads/ad_banner.dart` & `android/app/src/main/AndroidManifest.xml`) + GDPR/UMP consent if targeting EU/UK, and Play Store release signing / privacy policy link.

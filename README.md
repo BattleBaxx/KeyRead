@@ -92,9 +92,10 @@ On first launch the app atomically copies the database and voice model out of it
 4. Switch pronunciations with the segmented toggle when a word has more than one.
 5. The meaning card at the bottom carries a plain-language definition you can hear.
 6. The bookmark button files the word under Saved; everything you open lands in Recent.
-7. Tap **Practice** on the home screen to quiz yourself with *Random*, *Due*, *Saved*, or *Tricky* flashcard decks (with spaced-repetition mastery and card audio).
-8. Tap **Patterns** to browse words by tricky spelling rules (silent K/W/GH/B/E, PH → F, soft C/G, TION → SH, S → Z).
-9. Open the **Progress** dashboard icon in the header for stats, *Words Mastered*, and weekly activity, or customize **Theme** (Light / Dark / System), daily reminders, and tutorial replay in Settings.
+7. Use the home **Tools** strip to open **Practice** (*Random*, *Due*, *Saved*, or *Tricky* flashcard decks with spaced-repetition mastery and card audio), **Listen & Spell** (audio quiz with `1.0x` playback, `0.75x Slow`, and hints), **Patterns** (tricky spelling rules such as silent K/W/GH/B/E, PH → F, soft C/G, TION → SH, S → Z), **Tricky Pairs** (*Same Spelling* heteronyms and *Same Sound* homophones), and **Read Phrase** (paste text to tap words for breakdown).
+8. Open the **Progress** dashboard icon in the header for stats, *Words Mastered*, *Best Streak*, weekly activity, and the 30-day heatmap.
+9. In **Settings**, customize **Theme** (Light / Dark / System), reading comfort (**Text Size**, **Extra Letter Spacing**, and **Haptics**), daily reminders, and tutorial replay.
+10. On Android, select a word in any app and choose **KeyRead** (`PROCESS_TEXT`) to jump straight to its breakdown, or add the **KeyRead Word of the Day** widget to your home screen to see the daily word and streak.
 
 ## The dictionary
 
@@ -122,12 +123,15 @@ flowchart LR
 | `lib/core/ads` | Adaptive AdMob banner widget with offline-safe retry handling. |
 | `lib/core/audio` | The Piper engine: voice config parsing, IPA-to-ID tokenization, ONNX inference in a background isolate, PCM playback and clip caching. |
 | `lib/core/notifications` | Daily local reminder scheduling and settings state. |
-| `lib/core/streak` | Pure daily-open streak computation. |
+| `lib/core/platform` | Android `PROCESS_TEXT` and deep-link word intent bridge (`WordIntentService`). |
+| `lib/core/preferences` | Reading comfort (text scale, extra letter spacing) and haptic feedback settings (`AppHaptics`). |
+| `lib/core/streak` | Pure daily-open streak computation, longest streak, and 30-day activity history. |
 | `lib/core/theme` | Light & dark color palettes (`AppPalette`), theme mode persistence, typography, and keycap styles. |
+| `lib/core/widget` | Native Android Word of the Day + streak home screen widget sync (`HomeWidgetService`). |
 | `lib/core/widgets` | Shared UI components such as `KeycapButton`. |
 | `lib/core/wotd` | Word of the Day selection and caching. |
 | `lib/data` | SQLite databases (`words.db`, `user_data.db` v3), repositories and immutable models. |
-| `lib/features` | The screens: home & bookmarks, onboarding tutorial, tricky phonics patterns, word breakdown (with homophones), practice flashcards (with SRS decks), progress dashboard, and settings. |
+| `lib/features` | The screens: home & Tools hub, onboarding tutorial, tricky phonics patterns, tricky pairs (heteronyms & homophones), phrase reader, listen & spell quiz, word breakdown (with homophones), practice flashcards (with SRS decks), progress dashboard (with 30-day heatmap), and settings. |
 
 ## Development
 

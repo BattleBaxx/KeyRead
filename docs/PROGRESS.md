@@ -8,7 +8,8 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 - **Branch:** `main`
 - **`flutter analyze`:** 0 issues (repo-wide)
-- **`flutter test`:** 228/228 passed
+- **`flutter test`:** 307/307 passed
+- **Android Kotlin build:** `android/gradlew.bat :app:compileDebugKotlin` — `BUILD SUCCESSFUL`
 - **Open PRs:** none
 - **Database & asset versions:**
   - `words.db`: v1 (`words_db_version`, read-only bundled dictionary, atomic `.tmp` + rename sync)
@@ -28,6 +29,14 @@ Running status and decision log so any agent or contributor (including Claude) c
 | #15 | `34fc0bd` | Tricky Phonics Patterns guide (10 verified rules + `Patterns` pill on Home + `WordsRepository.getWordsByPattern()`). |
 | #16 | `9283f01` | Practice decks (`Random`, `Due`, `Saved`, `Tricky`), SQLite v3 SRS/mastery tracking (`practice_progress`, 1d/3d/7d/14d intervals, mastered = `streak >= 2`), `PracticeCard` back-face audio button, `Words Mastered` card on `ProgressScreen`. |
 | #17 | `8e4f938` | Dark Mode theme (`AppPalette` `ThemeExtension`, `context.palette`, `AppTheme.dark`, `themeModeProvider`, Appearance → Theme selector in Settings). Zero remaining hardcoded `AppColors` refs outside `app_theme.dart`. |
+| #18 | `0872bef` | Android `PROCESS_TEXT` ("KeyRead") intent filter & `com.battlebaxx.keyread/intent` MethodChannel (`WordIntentService`, `extractLookupWord`, `KeyReadApp` navigator key for deep-link lookup of `ACTION_PROCESS_TEXT` and `"extra_word"`). |
+| #19 | `808ffd3` | Progress dashboard `Best Streak` card + `LAST 30 DAYS` 3×10 activity heatmap (`StreakService.computeLongestStreak()`, `buildRecentActivity(days: 30)`, UTC DST-safe). |
+| #20 | `cece203` | Android home screen widget (`KeyReadWotdWidgetProvider`, XML layout/drawables/receiver) + `com.battlebaxx.keyread/widget` MethodChannel (`HomeWidgetService`) for Word of the Day and streak. |
+| #21 | `5a1b37b` | Phrase Reader (`lib/features/phrase_reader/`): `tokenizePhrase` exact round-trip tokenizer + debounced batch lookup with tappable word chips, tricky highlight, and muted unknown words. |
+| #22 | `d1eea83` | Listen & Spell audio quiz (`lib/features/listen_spell/`): tricky-word round with random fallback, `1.0x` auto-play, `0.75x Slow`, hint, read-only `PhonicsTile` reveal, non-blocking SRS write, and score summary. |
+| #23 | `51876b8` | Reading Comfort & Haptics (`lib/core/preferences/reading_preferences_provider.dart`): Standard `1.0x` / Large `1.15x` / Extra Large `1.30x` text scale, extra letter spacing, `AppHaptics.lightImpact()` toggle wired into Settings → Appearance. |
+| #24 | `33cb1c9` | Tricky Pairs explorer (`lib/features/tricky_pairs/`): `Same Spelling` (heteronyms) and `Same Sound` (homophones) toggle with `1.0x` TTS playback and tap-to-open breakdown (`WordsRepository.getHeteronymGroups()`, `getHomophoneGroups()`). |
+| #25 | `08e6b03` | Home `Tools` hub strip (`BookmarksScreen`: Practice, Listen & Spell, Patterns, Tricky Pairs, Read Phrase), deduplicated `HomeWidgetService.updateWotdWidget(...)` sync, and `android/app/build.gradle.kts` `import java.util.Properties` fix. |
 
 ## Key Product & Technical Decisions
 
