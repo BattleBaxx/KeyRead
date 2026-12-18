@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
 import 'package:keyread/features/practice/practice_session.dart';
 
@@ -72,7 +71,7 @@ void main() {
     test('results list is unmodifiable', () {
       final session = PracticeSession(words);
       session.advance(true);
-      expect(() => (session.results as List<bool>).add(false), throwsUnsupportedError);
+      expect(() => session.results.add(false), throwsUnsupportedError);
     });
 
     test('advance after isComplete is a no-op', () {

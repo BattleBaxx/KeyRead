@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/notifications/reminder_settings_provider.dart';
@@ -326,7 +326,7 @@ class _ToggleRow extends StatelessWidget {
             key: toggleKey,
             value: value,
             onChanged: onChanged,
-            activeColor: AppColors.cobaltElectric,
+            activeThumbColor: AppColors.cobaltElectric,
           ),
         ],
       ),
