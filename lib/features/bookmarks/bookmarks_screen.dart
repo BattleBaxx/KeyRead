@@ -5,6 +5,7 @@ import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../practice/practice_screen.dart';
+import '../progress/progress_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import '../../data/database/user_database.dart';
@@ -227,6 +228,17 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             data: (streak) => StreakBadge(streak: streak),
           ),
           const SizedBox(width: AppSpacing.gutterXs),
+          IconButton(
+            key: const Key('progress_button'),
+            tooltip: 'Progress',
+            icon: const Icon(Icons.bar_chart),
+            color: AppColors.lightOnSurfaceVariant,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ProgressScreen(),
+              ),
+            ),
+          ),
           IconButton(
             key: const Key('settings_button'),
             tooltip: 'Settings',

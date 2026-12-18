@@ -120,4 +120,40 @@ void main() {
       expect(await userDb.getBookmarks(), isEmpty);
     });
   });
+
+  group('count methods', () {
+    test('getHistoryCount returns 0 for empty table', () async {
+      expect(await userDb.getHistoryCount(), 0);
+    });
+
+    test('getHistoryCount returns correct count', () async {
+      await userDb.recordHistory('apple');
+      await userDb.recordHistory('banana');
+      await userDb.recordHistory('cherry');
+      expect(await userDb.getHistoryCount(), 3);
+    });
+
+    test('getHistoryCount deduplicates re-viewed words', () async {
+      await userDb.recordHistory('apple');
+      await userDb.recordHistory('apple'); // same word again
+      expect(await userDb.getHistoryCount(), 1);
+    });
+
+    test('getBookmarkCount returns 0 for empty table', () async {
+      expect(await userDb.getBookmarkCount(), 0);
+    });
+
+    test('getBookmarkCount returns correct count', () async {
+      await userDb.toggleBookmark('apple');
+      await userDb.toggleBookmark('banana');
+      expect(await userDb.getBookmarkCount(), 2);
+    });
+
+    test('getBookmarkCount decreases after unbookmark', () async {
+      await userDb.toggleBookmark('apple');
+      await userDb.toggleBookmark('banana');
+      await userDb.toggleBookmark('apple'); // un-bookmark
+      expect(await userDb.getBookmarkCount(), 1);
+    });
+  });
 }
