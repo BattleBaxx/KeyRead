@@ -225,6 +225,84 @@ class WordsRepository {
     }).toList();
   }
 
+  /// Returns groups of heteronym entries sharing the same lowercase spelling,
+  /// ordered shortest word first then alphabetically.
+  ///
+  /// Each group contains at least two [WordEntry] objects with their chunks
+  /// attached. Returns an empty list when [limit] is less than or equal to zero.
+  Future<List<List<WordEntry>>> getHeteronymGroups({int limit = 40}) async {
+    if (limit <= 0) return [];
+    final wordRows = await _database.rawQuery(
+      'SELECT LOWER(word) AS w FROM $entriesTable '
+      'GROUP BY LOWER(word) '
+      'HAVING COUNT(*) > 1 '
+      'ORDER BY LENGTH(w) ASC, w ASC '
+      'LIMIT ?',
+      [limit],
+    );
+    if (wordRows.isEmpty) return [];
+    final words = wordRows.map((row) => row['w'] as String).toList();
+    final entriesByWord = await getWords(words);
+    final groups = <List<WordEntry>>[];
+    for (final w in words) {
+      final group = entriesByWord[w];
+      if (group != null && group.length >= 2) {
+        groups.add(group);
+      }
+    }
+    return groups;
+  }
+
+  /// Returns groups of homophone entries sharing the same `full_ipa` across at
+  /// least two distinct spellings (case-insensitive), ordered shortest word
+  /// first then by `full_ipa`.
+  ///
+  /// Within each group, entries are deduplicated by lowercase spelling keeping
+  /// the first occurrence (by `id ASC`). Returns an empty list when [limit] is
+  /// less than or equal to zero.
+  Future<List<List<WordEntry>>> getHomophoneGroups({int limit = 40}) async {
+    if (limit <= 0) return [];
+    final ipaRows = await _database.rawQuery(
+      'SELECT full_ipa FROM $entriesTable '
+      'GROUP BY full_ipa '
+      'HAVING COUNT(DISTINCT LOWER(word)) > 1 '
+      'ORDER BY MIN(LENGTH(word)) ASC, full_ipa ASC '
+      'LIMIT ?',
+      [limit],
+    );
+    if (ipaRows.isEmpty) return [];
+    final ipas = ipaRows.map((row) => row['full_ipa'] as String).toList();
+    final placeholders = List.filled(ipas.length, '?').join(', ');
+    final entryRows = await _database.rawQuery(
+      'SELECT * FROM $entriesTable '
+      'WHERE full_ipa IN ($placeholders) '
+      'ORDER BY id ASC',
+      ipas,
+    );
+    final chunksByEntryId = await _attachChunks(entryRows);
+    final byIpa = <String, List<WordEntry>>{};
+    final seenWordsByIpa = <String, Set<String>>{};
+    for (final row in entryRows) {
+      final entryId = row['id'] as int;
+      final entry = WordEntry.fromMap(
+        row,
+        chunks: chunksByEntryId[entryId] ?? [],
+      );
+      final seenWords = seenWordsByIpa.putIfAbsent(entry.fullIpa, () => {});
+      if (seenWords.add(entry.word.toLowerCase())) {
+        byIpa.putIfAbsent(entry.fullIpa, () => []).add(entry);
+      }
+    }
+    final groups = <List<WordEntry>>[];
+    for (final ipa in ipas) {
+      final group = byIpa[ipa];
+      if (group != null && group.length >= 2) {
+        groups.add(group);
+      }
+    }
+    return groups;
+  }
+
   /// Fetches all chunks for the given [entryRows] in a single query and groups
   /// them by entry id.
   ///
