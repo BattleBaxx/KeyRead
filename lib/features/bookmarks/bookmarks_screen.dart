@@ -4,9 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widget/home_widget_service.dart';
+import '../listen_spell/listen_spell_screen.dart';
 import '../patterns/patterns_screen.dart';
+import '../phrase_reader/phrase_reader_screen.dart';
 import '../practice/practice_screen.dart';
 import '../progress/progress_screen.dart';
+import '../tricky_pairs/tricky_pairs_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import '../../data/database/user_database.dart';
@@ -39,6 +43,7 @@ class BookmarksScreen extends ConsumerStatefulWidget {
 class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     with WidgetsBindingObserver {
   late WordListFilter _filter;
+  String? _lastWidgetSyncKey;
 
   @override
   void initState() {
@@ -121,6 +126,10 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                   // Word of the Day
                   _buildWotdCard(),
 
+                  // Quick-launch learning tools strip
+                  _buildToolsStrip(palette),
+                  const SizedBox(height: AppSpacing.gutterLg),
+
                   // Tappable Word List Header with Recent | Saved Toggle
                   _buildListHeader(palette),
                   const SizedBox(height: AppSpacing.gutterMd),
@@ -172,11 +181,31 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
 
   Widget _buildWotdCard() {
     final wotdAsync = ref.watch(wotdProvider);
+    final streak = ref.watch(streakProvider).value ?? 0;
     return wotdAsync.when(
       loading: () => const SizedBox.shrink(),
       error: (_, _) => const SizedBox.shrink(),
       data: (entry) {
         if (entry == null) return const SizedBox.shrink();
+        final chunksPreview = entry.chunks.isEmpty
+            ? entry.word
+            : entry.chunks.map((c) => c.written).join(' · ');
+        final syncKey = '${entry.word}|$chunksPreview|${entry.simpleMeaning}|$streak';
+        if (_lastWidgetSyncKey != syncKey) {
+          _lastWidgetSyncKey = syncKey;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ref
+                .read(homeWidgetServiceProvider)
+                .updateWotdWidget(
+                  word: entry.word,
+                  chunks: chunksPreview,
+                  meaning: entry.simpleMeaning,
+                  streak: streak,
+                )
+                .ignore();
+          });
+        }
         return Column(
           children: [
             WotdCard(
@@ -264,6 +293,44 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     );
   }
 
+  Widget _buildToolsStrip(AppPalette palette) {
+    return SingleChildScrollView(
+      key: const Key('home_tools_strip'),
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _buildPracticePill(palette),
+          const SizedBox(width: AppSpacing.gutterSm),
+          _buildToolPill(
+            key: const Key('tab_listen_spell'),
+            palette: palette,
+            label: 'Listen & Spell',
+            semanticLabel: 'Start Listen and Spell quiz',
+            onTap: _openListenSpell,
+          ),
+          const SizedBox(width: AppSpacing.gutterSm),
+          _buildPatternsPill(palette),
+          const SizedBox(width: AppSpacing.gutterSm),
+          _buildToolPill(
+            key: const Key('tab_tricky_pairs'),
+            palette: palette,
+            label: 'Tricky Pairs',
+            semanticLabel: 'Browse tricky word pairs',
+            onTap: _openTrickyPairs,
+          ),
+          const SizedBox(width: AppSpacing.gutterSm),
+          _buildToolPill(
+            key: const Key('tab_phrase_reader'),
+            palette: palette,
+            label: 'Read Phrase',
+            semanticLabel: 'Open Phrase Reader',
+            onTap: _openPhraseReader,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildListHeader(AppPalette palette) {
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
@@ -281,45 +348,36 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             ),
           ),
         ),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.gutterXs,
-          runSpacing: AppSpacing.gutterXs,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.gutterXs),
-              decoration: BoxDecoration(
-                color: palette.surfaceContainer,
-                borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-                border: Border.all(
-                  color: palette.outlineVariant,
-                  width: 2,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildFilterTab(
-                    key: const Key('tab_recent'),
-                    palette: palette,
-                    label: 'Recent',
-                    selected: _filter == WordListFilter.recent,
-                    onTap: () => setState(() => _filter = WordListFilter.recent),
-                  ),
-                  const SizedBox(width: AppSpacing.gutterXs),
-                  _buildFilterTab(
-                    key: const Key('tab_saved'),
-                    palette: palette,
-                    label: 'Saved',
-                    selected: _filter == WordListFilter.saved,
-                    onTap: () => setState(() => _filter = WordListFilter.saved),
-                  ),
-                ],
-              ),
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.gutterXs),
+          decoration: BoxDecoration(
+            color: palette.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+            border: Border.all(
+              color: palette.outlineVariant,
+              width: 2,
             ),
-            _buildPracticePill(palette),
-            _buildPatternsPill(palette),
-          ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildFilterTab(
+                key: const Key('tab_recent'),
+                palette: palette,
+                label: 'Recent',
+                selected: _filter == WordListFilter.recent,
+                onTap: () => setState(() => _filter = WordListFilter.recent),
+              ),
+              const SizedBox(width: AppSpacing.gutterXs),
+              _buildFilterTab(
+                key: const Key('tab_saved'),
+                palette: palette,
+                label: 'Saved',
+                selected: _filter == WordListFilter.saved,
+                onTap: () => setState(() => _filter = WordListFilter.saved),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -393,14 +451,30 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
   }
 
   Widget _buildPatternsPill(AppPalette palette) {
+    return _buildToolPill(
+      key: const Key('tab_patterns'),
+      palette: palette,
+      label: 'Patterns',
+      semanticLabel: 'Browse phonics patterns',
+      onTap: _openPatterns,
+    );
+  }
+
+  Widget _buildToolPill({
+    required Key key,
+    required AppPalette palette,
+    required String label,
+    required String semanticLabel,
+    required VoidCallback onTap,
+  }) {
     return Semantics(
       button: true,
-      label: 'Browse phonics patterns',
+      label: semanticLabel,
       excludeSemantics: true,
       child: GestureDetector(
-        key: const Key('tab_patterns'),
+        key: key,
         behavior: HitTestBehavior.opaque,
-        onTap: _openPatterns,
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.gutterMd,
@@ -415,7 +489,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             ),
           ),
           child: Text(
-            'Patterns',
+            label,
             style: AppTypography.labelSm.copyWith(
               color: palette.cobalt,
             ),
@@ -429,6 +503,30 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const PatternsScreen(),
+      ),
+    );
+  }
+
+  void _openListenSpell() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const ListenSpellScreen(),
+      ),
+    );
+  }
+
+  void _openTrickyPairs() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TrickyPairsScreen(),
+      ),
+    );
+  }
+
+  void _openPhraseReader() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PhraseReaderScreen(),
       ),
     );
   }
