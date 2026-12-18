@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/keycap_button.dart';
@@ -10,7 +11,6 @@ import '../../data/models/phonics_chunk.dart';
 import '../../data/models/word_entry.dart';
 import '../../data/repositories/words_repository.dart';
 import '../bookmarks/bookmarks_provider.dart';
-import '../voice_search/voice_search_overlay.dart';
 import 'playback_timeline.dart';
 import 'widgets/instant_search_bar.dart';
 import 'widgets/phonics_tile.dart';
@@ -37,7 +37,7 @@ class WordBreakdownScreen extends ConsumerStatefulWidget {
   /// Optional override when tapping Back / Bookmarks button.
   final VoidCallback? onNavigateToHome;
 
-  /// Optional override when picking a new word via search or voice search.
+  /// Optional override when picking a new word via search.
   final ValueChanged<String>? onNavigateToWord;
 
   @override
@@ -236,12 +236,6 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     }
   }
 
-  Future<void> _handleOpenVoiceSearch() async {
-    final result = await showVoiceSearchOverlay(context);
-    if (!mounted || result == null || result.trim().isEmpty) return;
-    _handleWordSelected(result.trim().toLowerCase());
-  }
-
   void _handleBackOrHome() {
     final callback = widget.onNavigateToHome;
     if (callback != null) {
@@ -279,6 +273,7 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
     return Scaffold(
       backgroundColor: AppColors.lightSurface,
       resizeToAvoidBottomInset: false,
+      bottomNavigationBar: const AdBanner(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -323,7 +318,6 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
                           autofocus: true,
                           showHelperText: false,
                           onWordSelected: _handleWordSelected,
-                          onMicTap: _handleOpenVoiceSearch,
                         ),
                       ],
                       const SizedBox(height: AppSpacing.gutterMd),
@@ -810,7 +804,6 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
         InstantSearchBar(
           autofocus: false,
           onWordSelected: _handleWordSelected,
-          onMicTap: _handleOpenVoiceSearch,
         ),
         Expanded(
           child: Center(

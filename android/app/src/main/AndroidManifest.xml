@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Offline voice search: capture microphone audio for on-device ASR. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Google banner ads need network access. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="KeyRead"
         android:name="${applicationName}"
@@ -28,6 +30,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- AdMob App ID. This is Google's TEST app ID; replace it with your
+             own from https://admob.google.com before publishing (and update
+             AdConfig.bannerAdUnitId in lib/core/ads/ad_banner.dart). -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -2,23 +2,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/keycap_button.dart';
 import '../../../data/repositories/words_repository.dart';
 
-/// Instant search bar with prefix autocomplete (`WordsRepository.searchPrefix`)
-/// and a chunky 3D cobalt microphone button that triggers the Voice Search
-/// overlay.
+/// Instant search bar with prefix autocomplete (`WordsRepository.searchPrefix`).
+///
+/// Suggestions float in an overlay dropdown anchored under the field instead
+/// of being inserted into the page layout, so they never push the rest of the
+/// screen past its bounds (which caused the striped overflow warning when the
+/// keyboard was open). The dropdown shrinks and scrolls to fit the space left
+/// above the keyboard.
 class InstantSearchBar extends ConsumerStatefulWidget {
   const InstantSearchBar({
     super.key,
     required this.onWordSelected,
-    required this.onMicTap,
     this.autofocus = false,
     this.showHelperText = true,
   });
 
   final ValueChanged<String> onWordSelected;
-  final VoidCallback onMicTap;
   final bool autofocus;
   final bool showHelperText;
 
@@ -27,8 +28,15 @@ class InstantSearchBar extends ConsumerStatefulWidget {
 }
 
 class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
+  static const double _maxDropdownHeight = 320;
+
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focusNode = FocusNode();
+  final OverlayPortalController _dropdownController = OverlayPortalController();
+  final LayerLink _fieldLink = LayerLink();
+  final GlobalKey _fieldKey = GlobalKey();
+  final Object _tapRegionGroup = Object();
+
   List<String> _suggestions = const [];
   bool _hasFocus = false;
   int _queryGeneration = 0;
@@ -52,15 +60,25 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
   void _handleFocusChange() {
     if (!mounted) return;
     setState(() => _hasFocus = _focusNode.hasFocus);
+    if (_focusNode.hasFocus && _suggestions.isNotEmpty) {
+      _dropdownController.show();
+    }
+  }
+
+  void _setSuggestions(List<String> suggestions) {
+    setState(() => _suggestions = suggestions);
+    if (suggestions.isEmpty) {
+      _dropdownController.hide();
+    } else {
+      _dropdownController.show();
+    }
   }
 
   Future<void> _handleTextChanged() async {
     final query = _controller.text.trim();
     final gen = ++_queryGeneration;
     if (query.isEmpty) {
-      if (mounted) {
-        setState(() => _suggestions = const []);
-      }
+      if (mounted) _setSuggestions(const []);
       return;
     }
 
@@ -70,15 +88,122 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
 
     final results = await repo.searchPrefix(query, limit: 6);
     if (!mounted || gen != _queryGeneration) return;
-    setState(() => _suggestions = results);
+    _setSuggestions(results);
   }
 
   void _submit(String value) {
     final trimmed = value.trim().toLowerCase();
     if (trimmed.isEmpty) return;
     _focusNode.unfocus();
-    setState(() => _suggestions = const []);
+    _setSuggestions(const []);
     widget.onWordSelected(trimmed);
+  }
+
+  void _handleTapOutside(PointerDownEvent event) {
+    _focusNode.unfocus();
+    _dropdownController.hide();
+  }
+
+  /// Height left between the bottom of the field and the top of the keyboard
+  /// (or screen bottom), capped at [_maxDropdownHeight].
+  double _availableDropdownHeight(BuildContext overlayContext) {
+    final box = _fieldKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return _maxDropdownHeight;
+    final media = MediaQuery.of(overlayContext);
+    final fieldBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final available = media.size.height -
+        media.viewInsets.bottom -
+        media.padding.bottom -
+        fieldBottom -
+        AppSpacing.gutterSm -
+        AppSpacing.gutterLg;
+    return available.clamp(0.0, _maxDropdownHeight);
+  }
+
+  Widget _buildDropdown(BuildContext overlayContext) {
+    final box = _fieldKey.currentContext?.findRenderObject() as RenderBox?;
+    final width = (box != null && box.hasSize) ? box.size.width : null;
+    final maxHeight = _availableDropdownHeight(overlayContext);
+    if (maxHeight < 48) return const SizedBox.shrink();
+
+    return Align(
+      alignment: AlignmentDirectional.topStart,
+      child: CompositedTransformFollower(
+        link: _fieldLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.bottomLeft,
+        followerAnchor: Alignment.topLeft,
+        offset: const Offset(0, AppSpacing.gutterSm),
+        child: TapRegion(
+          groupId: _tapRegionGroup,
+          child: SizedBox(
+            width: width,
+            child: Container(
+              key: const Key('prefix_suggestions_list'),
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              decoration: BoxDecoration(
+                color: AppColors.lightSurfaceContainerLowest,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                border: Border.all(
+                  color: AppColors.lightOutlineVariant,
+                  width: 2,
+                ),
+                boxShadow: KeycapStyle.lipShadow(
+                  lipColor: AppColors.keycapLip,
+                  height: 3.0,
+                ),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd - 2),
+                  child: ListView.separated(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    itemCount: _suggestions.length,
+                    separatorBuilder: (_, _) => const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.lightSurfaceContainer,
+                    ),
+                    itemBuilder: (context, i) {
+                      final suggestion = _suggestions[i];
+                      return InkWell(
+                        key: ValueKey('suggestion_$suggestion'),
+                        onTap: () => _submit(suggestion),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.gutterLg,
+                            vertical: AppSpacing.gutterMd,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  suggestion,
+                                  style: AppTypography.titleMd,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.gutterSm),
+                              const Icon(
+                                Icons.north_west,
+                                size: 18,
+                                color: AppColors.cobaltElectric,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -87,10 +212,16 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
+        OverlayPortal(
+          controller: _dropdownController,
+          overlayChildBuilder: _buildDropdown,
+          child: CompositedTransformTarget(
+            link: _fieldLink,
+            child: TapRegion(
+              groupId: _tapRegionGroup,
+              onTapOutside: _handleTapOutside,
               child: AnimatedContainer(
+                key: _fieldKey,
                 duration: AppSpacing.keycapPressDuration,
                 height: 56,
                 padding: const EdgeInsets.symmetric(
@@ -140,7 +271,7 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                       GestureDetector(
                         onTap: () {
                           _controller.clear();
-                          setState(() => _suggestions = const []);
+                          _setSuggestions(const []);
                         },
                         child: const Icon(
                           Icons.close,
@@ -152,87 +283,17 @@ class _InstantSearchBarState extends ConsumerState<InstantSearchBar> {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpacing.gutterMd),
-            KeycapButton(
-              key: const Key('mic_button'),
-              semanticLabel: 'Speak a word to look up',
-              variant: KeycapVariant.cobalt,
-              width: 56,
-              height: 56,
-              onTap: widget.onMicTap,
-              child: const Icon(
-                Icons.mic,
-                color: AppColors.lightOnPrimary,
-                size: 24,
-              ),
-            ),
-          ],
+          ),
         ),
-        if (widget.showHelperText && _suggestions.isEmpty) ...[
+        if (widget.showHelperText) ...[
           const SizedBox(height: AppSpacing.gutterSm),
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.gutterSm,
             ),
             child: Text(
-              'Type any word or tap the mic to say it out loud.',
+              'Type any word to see how to say it.',
               style: AppTypography.labelSm,
-            ),
-          ),
-        ],
-        if (_suggestions.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.gutterSm),
-          Container(
-            key: const Key('prefix_suggestions_list'),
-            decoration: BoxDecoration(
-              color: AppColors.lightSurfaceContainerLowest,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-              border: Border.all(
-                color: AppColors.lightOutlineVariant,
-                width: 2,
-              ),
-              boxShadow: KeycapStyle.lipShadow(
-                lipColor: AppColors.keycapLip,
-                height: 3.0,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < _suggestions.length; i++) ...[
-                  if (i > 0)
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.lightSurfaceContainer,
-                    ),
-                  InkWell(
-                    key: ValueKey('suggestion_${_suggestions[i]}'),
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                    onTap: () => _submit(_suggestions[i]),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.gutterLg,
-                        vertical: AppSpacing.gutterMd,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            _suggestions[i],
-                            style: AppTypography.titleMd,
-                          ),
-                          const Icon(
-                            Icons.north_west,
-                            size: 18,
-                            color: AppColors.cobaltElectric,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
             ),
           ),
         ],

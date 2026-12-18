@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/ads/ad_banner.dart';
 import '../../core/theme/app_theme.dart';
-import '../voice_search/voice_search_overlay.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import 'bookmarks_provider.dart';
@@ -11,8 +11,7 @@ import 'bookmarks_provider.dart';
 ///
 /// Features:
 /// - Minimal Top Header with 3D `K` cobalt keycap badge + `KeyRead` title.
-/// - Prominent Instant Search Bar with prefix autocomplete + chunky 3D cobalt
-///   microphone button opening [VoiceSearchOverlay].
+/// - Prominent Instant Search Bar with prefix autocomplete.
 /// - Tappable Word List with `Recent | Saved` segmented pill toggle showing
 ///   saved bookmarks and recent lookup history from `UserDatabase`.
 class BookmarksScreen extends ConsumerStatefulWidget {
@@ -55,18 +54,13 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
     );
   }
 
-  Future<void> _openVoiceSearch() async {
-    final result = await showVoiceSearchOverlay(context);
-    if (!mounted || result == null || result.trim().isEmpty) return;
-    _openWord(result);
-  }
-
   @override
   Widget build(BuildContext context) {
     final summariesAsync = ref.watch(wordSummariesProvider(_filter));
 
     return Scaffold(
       backgroundColor: AppColors.lightSurface,
+      bottomNavigationBar: const AdBanner(),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -83,11 +77,8 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen> {
                   _buildHeader(),
                   const SizedBox(height: AppSpacing.section),
 
-                  // Prominent Search Bar + Chunky 3D Microphone Button
-                  InstantSearchBar(
-                    onWordSelected: _openWord,
-                    onMicTap: _openVoiceSearch,
-                  ),
+                  // Prominent Search Bar
+                  InstantSearchBar(onWordSelected: _openWord),
                   const SizedBox(height: AppSpacing.section),
 
                   // Tappable Word List Header with Recent | Saved Toggle
