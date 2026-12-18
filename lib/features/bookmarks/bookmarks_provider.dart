@@ -177,18 +177,17 @@ final wordSummariesProvider =
           : defaultStarterWords;
     }
 
-    final summaries = <WordListSummary>[];
-    for (final word in words) {
-      final entries = await repository.getWord(word);
-      summaries.add(
-        buildWordSummary(
-          word,
-          entries,
-          isSaved: bookmarksState.isBookmarked(word),
-        ),
+    if (words.isEmpty) return [];
+
+    final entriesByWord = await repository.getWords(words);
+    return words.map((word) {
+      final entries = entriesByWord[word.toLowerCase()] ?? [];
+      return buildWordSummary(
+        word,
+        entries,
+        isSaved: bookmarksState.isBookmarked(word),
       );
-    }
-    return summaries;
+    }).toList();
   },
 );
 

@@ -129,6 +129,58 @@ void main() {
       );
     });
   });
+
+  group('getWords (batch)', () {
+    test('returns entries for all requested words', () async {
+      final result = await repository.getWords(['read', 'bat']);
+      expect(result.keys, containsAll(['read', 'bat']));
+      expect(result['read'], hasLength(2));
+      expect(result['bat'], hasLength(1));
+    });
+
+    test('is case-insensitive — keys are always lowercase', () async {
+      final result = await repository.getWords(['READ', 'Bat']);
+      expect(result.containsKey('read'), isTrue);
+      expect(result.containsKey('bat'), isTrue);
+    });
+
+    test('omits unknown words from result map', () async {
+      final result = await repository.getWords(['read', 'zzzz']);
+      expect(result.containsKey('zzzz'), isFalse);
+      expect(result['read'], hasLength(2));
+    });
+
+    test('returns empty map for empty input', () async {
+      expect(await repository.getWords([]), isEmpty);
+    });
+
+    test('chunks are present and ordered', () async {
+      final result = await repository.getWords(['read']);
+      final entries = result['read']!;
+      final present = entries.firstWhere((e) => e.heteronymLabel == 'present tense');
+      expect(present.chunks.map((c) => c.chunkOrder).toList(), [0, 1, 2]);
+    });
+  });
+
+  group('getRandomFilteredWords', () {
+    test('returns entries from the filtered pool with their chunks', () async {
+      // "island" (6 chars, no hyphen/space) passes the 5-12 filter.
+      final results = await repository.getRandomFilteredWords(5);
+      expect(results, hasLength(1));
+      expect(results.first.word, 'island');
+      expect(results.first.chunks.map((c) => c.written).toList(), ['is', 'land']);
+    });
+
+    test('returns at most count entries when pool is smaller than count', () async {
+      // Only "island" passes the filter, so asking for 10 returns 1.
+      final results = await repository.getRandomFilteredWords(10);
+      expect(results, hasLength(1));
+    });
+
+    test('returns empty list for count <= 0', () async {
+      expect(await repository.getRandomFilteredWords(0), isEmpty);
+    });
+  });
 }
 
 Future<void> _seed(Database db) async {
@@ -213,4 +265,31 @@ Future<void> _seed(Database db) async {
       'meaning_ipa': word,
     });
   }
+
+  // "island" — 6 chars, passes the 5-12 filter used by getRandomFilteredWords.
+  final islandId = await db.insert('entries', {
+    'word': 'island',
+    'heteronym_label': null,
+    'full_ipa': 'ˈaɪlənd',
+    'simple_meaning': 'land surrounded by water',
+    'meaning_ipa': 'lænd səˈraʊndɪd baɪ ˈwɔːtər',
+  });
+  await db.insert('chunks', {
+    'entry_id': islandId,
+    'chunk_order': 0,
+    'written': 'is',
+    'display': 'is',
+    'ipa': 'aɪ',
+    'is_tricky': 1,
+    'tip': 'silent s',
+    'tip_ipa': null,
+  });
+  await db.insert('chunks', {
+    'entry_id': islandId,
+    'chunk_order': 1,
+    'written': 'land',
+    'display': 'land',
+    'ipa': 'lənd',
+    'is_tricky': 0,
+  });
 }
