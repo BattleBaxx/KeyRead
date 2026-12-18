@@ -258,7 +258,6 @@ class OfflineAsrService {
         return;
       }
 
-      // _stream already set above.
       sessionState.value = AsrSessionState(
         permission: permission,
         isListening: true,
@@ -367,7 +366,7 @@ class OfflineAsrService {
       }
     }
 
-    _lastFinalText = finalText;
+    if (emitFinal) _lastFinalText = finalText;
     if (!_disposed) {
       sessionState.value = AsrSessionState(
         permission: sessionState.value.permission,
