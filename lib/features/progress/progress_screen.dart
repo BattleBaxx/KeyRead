@@ -137,18 +137,43 @@ class _ProgressBody extends StatelessWidget {
               ),
 
               const SizedBox(height: AppSpacing.gutterMd),
-              _StatCard(
-                value: stats.wordsMastered,
-                label: 'Words Mastered',
-                icon: Icons.school,
-                iconColor: palette.emerald,
-                iconBgColor: palette.emeraldTint,
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatCard(
+                      value: stats.wordsMastered,
+                      label: 'Words Mastered',
+                      icon: Icons.school,
+                      iconColor: palette.emerald,
+                      iconBgColor: palette.emeraldTint,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.gutterMd),
+                  Expanded(
+                    child: _StatCard(
+                      key: const Key('best_streak_card'),
+                      value: stats.bestStreak,
+                      label: 'Best Streak',
+                      icon: Icons.emoji_events,
+                      iconColor: palette.coral,
+                      iconBgColor: palette.coralTint,
+                    ),
+                  ),
+                ],
               ),
 
               const SizedBox(height: AppSpacing.section),
 
               // Weekly activity
               _WeeklyActivitySection(weekActivity: stats.weekActivity),
+
+              const SizedBox(height: AppSpacing.gutterMd),
+
+              // 30-day activity heatmap
+              _ActivityHeatmapSection(
+                key: const Key('activity_heatmap'),
+                last30Days: stats.last30Days,
+              ),
             ],
           ),
         ),
@@ -159,6 +184,7 @@ class _ProgressBody extends StatelessWidget {
 
 class _StatCard extends StatelessWidget {
   const _StatCard({
+    super.key,
     required this.value,
     required this.label,
     required this.icon,
@@ -302,6 +328,103 @@ class _WeeklyActivitySection extends StatelessWidget {
                 ),
               );
             }),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActivityHeatmapSection extends StatelessWidget {
+  const _ActivityHeatmapSection({
+    super.key,
+    required this.last30Days,
+  });
+
+  final List<bool> last30Days;
+
+  static const int _totalDays = 30;
+  static const int _columns = 10;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.gutterLg),
+      decoration: BoxDecoration(
+        color: palette.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(
+          color: palette.surfaceContainer,
+          width: 2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'LAST 30 DAYS',
+            style: AppTypography.labelSm.copyWith(
+              color: palette.onSurfaceVariant,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.gutterLg),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _totalDays,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: _columns,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+            ),
+            itemBuilder: (_, i) {
+              final isActive = i < last30Days.length && last30Days[i];
+              final isToday = i == _totalDays - 1;
+              final daysAgo = _totalDays - 1 - i;
+              final dayLabel = daysAgo == 0
+                  ? 'Today'
+                  : daysAgo == 1
+                      ? '1 day ago'
+                      : '$daysAgo days ago';
+
+              return Semantics(
+                label: '$dayLabel, ${isActive ? 'active' : 'inactive'}',
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color:
+                        isActive ? palette.cobalt : palette.surfaceContainer,
+                    borderRadius: BorderRadius.circular(6),
+                    border: isToday
+                        ? Border.all(
+                            color: palette.cobalt,
+                            width: 2,
+                          )
+                        : null,
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.gutterSm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '30 days ago',
+                style: AppTypography.labelSm.copyWith(
+                  color: palette.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                'Today',
+                style: AppTypography.labelSm.copyWith(
+                  color: palette.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ],
       ),
