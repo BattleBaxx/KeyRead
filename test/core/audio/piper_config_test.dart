@@ -30,13 +30,13 @@ void main() {
     test('treats positive infinity as max', () {
       final samples = Float32List.fromList([double.infinity]);
       final pcm = float32ToPcm16(samples);
-      expect(pcm[0], 0); // non-finite → 0
+      expect(pcm[0], 32767);
     });
 
     test('treats negative infinity as silence', () {
       final samples = Float32List.fromList([double.negativeInfinity]);
       final pcm = float32ToPcm16(samples);
-      expect(pcm[0], 0); // non-finite → 0
+      expect(pcm[0], -32767);
     });
   });
 

@@ -18,26 +18,33 @@ class PiperModelConfig {
     final audioRaw = json['audio'];
     if (audioRaw is! Map<String, dynamic>) {
       throw FormatException(
-        'PiperModelConfig: missing or invalid "audio" section in model config',
+        'PiperModelConfig: "audio" must be a JSON object, got ${audioRaw.runtimeType}',
       );
     }
     final inferenceRaw = json['inference'];
     if (inferenceRaw is! Map<String, dynamic>) {
       throw FormatException(
-        'PiperModelConfig: missing or invalid "inference" section in model config',
+        'PiperModelConfig: "inference" must be a JSON object, got ${inferenceRaw.runtimeType}',
       );
     }
     final phonemeMapRaw = json['phoneme_id_map'];
     if (phonemeMapRaw is! Map<String, dynamic>) {
       throw FormatException(
-        'PiperModelConfig: missing or invalid "phoneme_id_map" section in model config',
+        'PiperModelConfig: "phoneme_id_map" must be a JSON object, got ${phonemeMapRaw.runtimeType}',
       );
     }
 
-    final phonemeIdMap = <String, List<int>>{
-      for (final entry in phonemeMapRaw.entries)
-        entry.key: (entry.value as List<dynamic>).cast<int>(),
-    };
+    final phonemeIdMap = <String, List<int>>{};
+    for (final entry in phonemeMapRaw.entries) {
+      final entryValue = entry.value;
+      if (entryValue is! List) {
+        throw FormatException(
+          'PiperModelConfig: phoneme_id_map["${entry.key}"] must be a list, '
+          'got ${entryValue.runtimeType}',
+        );
+      }
+      phonemeIdMap[entry.key] = entryValue.cast<int>();
+    }
 
     return PiperModelConfig(
       sampleRate: (audioRaw['sample_rate'] as num).toInt(),
@@ -82,7 +89,7 @@ class PiperModelConfig {
   int get padId => _requireSymbol('_');
 
   /// ID of the EOS symbol (`$`).
-  int get eosId => _requireSymbol(r'$');
+  int get eosId => _requireSymbol('\$');
 
   /// Tokenizes [ipa] into the flat `Int64List` sequence consumed by Piper:
   ///
@@ -110,13 +117,13 @@ class PiperModelConfig {
 
 /// Converts float32 audio samples in `[-1.0, 1.0]` to signed 16-bit PCM.
 ///
-/// Values outside the range are clamped before scaling by `32767`.
-/// Non-finite values (NaN, ±infinity) are treated as silence (0).
+/// Values outside `[-1.0, 1.0]` are clamped. `NaN` samples are treated as
+/// silence (0) since they have no meaningful numeric value.
 Int16List float32ToPcm16(Float32List samples) {
   final pcm = Int16List(samples.length);
   for (var i = 0; i < samples.length; i++) {
     final sample = samples[i];
-    final clamped = sample.isFinite ? sample.clamp(-1.0, 1.0) : 0.0;
+    final clamped = sample.isNaN ? 0.0 : sample.clamp(-1.0, 1.0);
     pcm[i] = (clamped * 32767.0).round();
   }
   return pcm;
