@@ -31,18 +31,30 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   }
 
   Future<void> _loadSession() async {
-    final repo = await ref.read(wordsRepositoryProvider.future);
-    final words = await repo.getRandomFilteredWords(_kSessionSize);
-    if (mounted) {
-      setState(() {
-        _session = words.isEmpty ? null : PracticeSession(words);
-        _loading = false;
-      });
+    try {
+      final repo = await ref.read(wordsRepositoryProvider.future);
+      final words = await repo.getRandomFilteredWords(_kSessionSize);
+      if (mounted) {
+        setState(() {
+          _session = words.isEmpty ? null : PracticeSession(words);
+          _loading = false;
+        });
+      }
+    } catch (error) {
+      debugPrint('PracticeScreen: failed to load session: $error');
+      if (mounted) {
+        setState(() {
+          _session = null;
+          _loading = false;
+        });
+      }
     }
   }
 
   void _advance(bool gotIt) {
-    setState(() => _session!.advance(gotIt));
+    final session = _session;
+    if (session == null) return;
+    setState(() => session.advance(gotIt));
   }
 
   @override

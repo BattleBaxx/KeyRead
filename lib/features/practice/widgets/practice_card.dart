@@ -80,7 +80,7 @@ class _PracticeCardState extends State<PracticeCard> {
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         side: const BorderSide(color: AppColors.cobaltElectric, width: 2),
       ),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.gutterLg),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
