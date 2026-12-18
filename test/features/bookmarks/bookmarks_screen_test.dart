@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:keyread/core/audio/piper_config.dart';
 import 'package:keyread/core/audio/piper_tts_service.dart';
 import 'package:keyread/core/theme/app_theme.dart';
+import 'package:keyread/core/widget/home_widget_service.dart';
 import 'package:keyread/data/database/user_database.dart';
 import 'package:keyread/data/models/phonics_chunk.dart';
 import 'package:keyread/data/models/word_entry.dart';
@@ -131,6 +132,11 @@ void main() {
       expect(find.bySemanticsLabel('Recent words'), findsOneWidget);
       expect(find.bySemanticsLabel('Saved words'), findsOneWidget);
       expect(find.bySemanticsLabel('Start practice'), findsOneWidget);
+      expect(find.byKey(const Key('home_tools_strip')), findsOneWidget);
+      expect(find.byKey(const Key('tab_listen_spell')), findsOneWidget);
+      expect(find.byKey(const Key('tab_patterns')), findsOneWidget);
+      expect(find.byKey(const Key('tab_tricky_pairs')), findsOneWidget);
+      expect(find.byKey(const Key('tab_phrase_reader')), findsOneWidget);
 
       // Switch to Saved tab -> shows saved empty state.
       await tester.tap(find.byKey(const Key('tab_saved')));
@@ -255,5 +261,60 @@ void main() {
       expect(wotdLoads, 2);
       expect(db.recordAppOpenCalls, 2);
     });
+
+    testWidgets('syncs WOTD and streak to home widget service when loaded',
+        (tester) async {
+      final db = _StubUserDatabase();
+      final recordedCalls = <Map<String, Object>>[];
+      final fakeWidgetService = _FakeHomeWidgetService(recordedCalls);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userDatabaseProvider.overrideWith(
+              () => _StubUserDatabaseNotifier(db),
+            ),
+            streakProvider.overrideWith((ref) async => 4),
+            wotdProvider.overrideWith((ref) async => _wotdEntry),
+            wordSummariesProvider.overrideWith((ref, filter) async => const []),
+            homeWidgetServiceProvider.overrideWithValue(fakeWidgetService),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const BookmarksScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(recordedCalls, isNotEmpty);
+      expect(recordedCalls.last, {
+        'word': 'castle',
+        'chunks': 'cas · tle',
+        'meaning': _wotdEntry.simpleMeaning,
+        'streak': 4,
+      });
+    });
   });
+}
+
+class _FakeHomeWidgetService extends HomeWidgetService {
+  _FakeHomeWidgetService(this._calls);
+
+  final List<Map<String, Object>> _calls;
+
+  @override
+  Future<void> updateWotdWidget({
+    required String word,
+    required String chunks,
+    required String meaning,
+    required int streak,
+  }) async {
+    _calls.add({
+      'word': word,
+      'chunks': chunks,
+      'meaning': meaning,
+      'streak': streak,
+    });
+  }
 }
