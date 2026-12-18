@@ -78,6 +78,66 @@ class WordsRepository {
     return entries;
   }
 
+  /// Returns the count of entries that pass the WOTD filter:
+  /// word length 5–12 characters, no hyphens, no spaces.
+  Future<int> getFilteredWordCount() async {
+    final result = await _database.rawQuery(
+      'SELECT COUNT(*) FROM $entriesTable '
+      "WHERE LENGTH(word) BETWEEN 5 AND 12 "
+      "AND word NOT LIKE '%-%' "
+      "AND word NOT LIKE '% %'",
+    );
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  /// Returns the filtered entry at [offset] (WOTD filter applied) with its
+  /// chunks, or `null` if [offset] is out of range.
+  Future<WordEntry?> getFilteredWordAtOffset(int offset) async {
+    final entryRows = await _database.rawQuery(
+      'SELECT * FROM $entriesTable '
+      "WHERE LENGTH(word) BETWEEN 5 AND 12 "
+      "AND word NOT LIKE '%-%' "
+      "AND word NOT LIKE '% %' "
+      'LIMIT 1 OFFSET ?',
+      [offset],
+    );
+    if (entryRows.isEmpty) return null;
+    final row = entryRows.first;
+    final entryId = row['id'] as int;
+    final chunkRows = await _database.query(
+      chunksTable,
+      where: 'entry_id = ?',
+      whereArgs: [entryId],
+      orderBy: 'chunk_order ASC',
+    );
+    return WordEntry.fromMap(
+      row,
+      chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
+    );
+  }
+
+  /// Returns the entry with [id] and its chunks, or `null` if not found.
+  Future<WordEntry?> getWordById(int id) async {
+    final entryRows = await _database.query(
+      entriesTable,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (entryRows.isEmpty) return null;
+    final row = entryRows.first;
+    final chunkRows = await _database.query(
+      chunksTable,
+      where: 'entry_id = ?',
+      whereArgs: [id],
+      orderBy: 'chunk_order ASC',
+    );
+    return WordEntry.fromMap(
+      row,
+      chunks: chunkRows.map(PhonicsChunk.fromMap).toList(),
+    );
+  }
+
   /// Distinct words starting with [prefix] (case-insensitive) for
   /// autocomplete, ordered by length then alphabetically.
   Future<List<String>> searchPrefix(String prefix, {int limit = 15}) async {

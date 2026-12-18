@@ -105,6 +105,15 @@ class _InMemoryWordsRepository implements WordsRepository {
         .take(limit)
         .toList();
   }
+
+  @override
+  Future<int> getFilteredWordCount() async => 0;
+
+  @override
+  Future<WordEntry?> getFilteredWordAtOffset(int offset) async => null;
+
+  @override
+  Future<WordEntry?> getWordById(int id) async => null;
 }
 
 void main() {
