@@ -8,7 +8,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 - **Branch:** `main`
 - **`flutter analyze`:** 0 issues (repo-wide)
-- **`flutter test`:** 307/307 passed
+- **`flutter test`:** 309/309 passed
 - **Android Kotlin build:** `android/gradlew.bat :app:compileDebugKotlin` — `BUILD SUCCESSFUL`
 - **Open PRs:** none
 - **Database & asset versions:**
@@ -37,6 +37,8 @@ Running status and decision log so any agent or contributor (including Claude) c
 | #23 | `51876b8` | Reading Comfort & Haptics (`lib/core/preferences/reading_preferences_provider.dart`): Standard `1.0x` / Large `1.15x` / Extra Large `1.30x` text scale, extra letter spacing, `AppHaptics.lightImpact()` toggle wired into Settings → Appearance. |
 | #24 | `33cb1c9` | Tricky Pairs explorer (`lib/features/tricky_pairs/`): `Same Spelling` (heteronyms) and `Same Sound` (homophones) toggle with `1.0x` TTS playback and tap-to-open breakdown (`WordsRepository.getHeteronymGroups()`, `getHomophoneGroups()`). |
 | #25 | `08e6b03` | Home `Tools` hub strip (`BookmarksScreen`: Practice, Listen & Spell, Patterns, Tricky Pairs, Read Phrase), deduplicated `HomeWidgetService.updateWotdWidget(...)` sync, and `android/app/build.gradle.kts` `import java.util.Properties` fix. |
+| — | `90a5cf2` | Enable core library desugaring (`com.android.tools:desugar_jdk_libs:2.1.4`) in `android/app/build.gradle.kts` for `flutter_local_notifications`. |
+| #26 | `ba8a423` | Fix `PracticeCard` tall/narrow layout bug (`Center` + `ConstrainedBox(minWidth: double.infinity, minHeight: 280)` + `MainAxisSize.min`), bump back-face play/rating touch targets to ≥48dp, and add portrait & compact `1.30x` text-scale regression tests. |
 
 ## Key Product & Technical Decisions
 
