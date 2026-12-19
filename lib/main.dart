@@ -59,6 +59,7 @@ class _KeyReadAppState extends ConsumerState<KeyReadApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<String>? _intentSub;
   bool _initialIntentChecked = false;
+  bool _defaultReminderSynced = false;
   String? _queuedWord;
 
   @override
@@ -73,6 +74,20 @@ class _KeyReadAppState extends ConsumerState<KeyReadApp> {
         _handleIncomingWord(word);
       });
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(appInitializationProvider).hasValue) {
+        _syncDefaultReminderOnce();
+      }
+    });
+  }
+
+  void _syncDefaultReminderOnce() {
+    if (_defaultReminderSynced) return;
+    _defaultReminderSynced = true;
+    unawaited(
+      ref.read(reminderSettingsProvider.notifier).syncDefaultReminder(),
+    );
   }
 
   @override
@@ -112,6 +127,7 @@ class _KeyReadAppState extends ConsumerState<KeyReadApp> {
     ref.listen<AsyncValue<void>>(appInitializationProvider, (_, next) {
       if (next.hasValue) {
         _flushQueuedWord();
+        _syncDefaultReminderOnce();
       }
     });
 
