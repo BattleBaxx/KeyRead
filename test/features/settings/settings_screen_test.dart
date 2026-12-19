@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/ads/consent_service.dart';
 import 'package:keyread/core/notifications/reminder_service.dart';
 import 'package:keyread/core/notifications/reminder_settings_provider.dart';
 import 'package:keyread/core/preferences/reading_preferences_provider.dart';
@@ -451,6 +452,87 @@ void main() {
     expect(copiedText, kPrivacyPolicyUrl);
     expect(find.text('Link copied to clipboard'), findsOneWidget);
   });
+
+  testWidgets('privacy options row is hidden when not required',
+      (tester) async {
+    final db = _TrackingUserDatabase();
+    final consent = _StubConsentService(required: false);
+    addTearDown(consent.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userDatabaseProvider.overrideWith(
+            () => _TrackingUserDatabaseNotifier(db),
+          ),
+          reminderSettingsProvider.overrideWith(
+            () => _StubReminderNotifier(initialEnabled: false),
+          ),
+          consentServiceProvider.overrideWithValue(consent),
+        ],
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Version'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.byKey(const Key('privacy_options_row')), findsNothing);
+  });
+
+  testWidgets(
+      'privacy options row is visible when required and opens consent form',
+      (tester) async {
+    final db = _TrackingUserDatabase();
+    final consent = _StubConsentService(required: true);
+    addTearDown(consent.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userDatabaseProvider.overrideWith(
+            () => _TrackingUserDatabaseNotifier(db),
+          ),
+          reminderSettingsProvider.overrideWith(
+            () => _StubReminderNotifier(initialEnabled: false),
+          ),
+          consentServiceProvider.overrideWithValue(consent),
+        ],
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final rowFinder = find.byKey(const Key('privacy_options_row'));
+    await tester.scrollUntilVisible(
+      rowFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(rowFinder, findsOneWidget);
+
+    await tester.tap(rowFinder);
+    await tester.pumpAndSettle();
+    expect(consent.showPrivacyOptionsCalls, 1);
+  });
+}
+
+class _StubConsentService extends ConsentService {
+  _StubConsentService({required bool required}) : super(isSupported: false) {
+    privacyOptionsRequiredNotifier.value = required;
+  }
+
+  int showPrivacyOptionsCalls = 0;
+
+  @override
+  Future<void> showPrivacyOptionsForm({
+    Future<void> Function()? onCanRequestAds,
+  }) async {
+    showPrivacyOptionsCalls++;
+  }
 }
 
 class _FakeReminderService extends ReminderService {

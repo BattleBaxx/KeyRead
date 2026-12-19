@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'ad_banner.dart';
+import 'consent_service.dart';
 
 /// Abstraction over a loaded interstitial ad for testability.
 abstract class InterstitialAdHandle {
@@ -91,9 +92,13 @@ class InterstitialAdService {
     InterstitialAdLoader? loader,
     DateTime Function()? now,
     bool? isSupported,
+    bool Function()? canRequestAds,
   })  : _loader = loader ?? _loadGoogleInterstitialAd,
         _now = now ?? DateTime.now,
-        _isSupported = isSupported ?? AdConfig.isSupported;
+        _isSupported = isSupported ?? AdConfig.isSupported,
+        _canRequestAds = canRequestAds ?? _alwaysAllowAds;
+
+  static bool _alwaysAllowAds() => true;
 
   static const List<Duration> _retryBackoff = [
     Duration(seconds: 30),
@@ -106,6 +111,7 @@ class InterstitialAdService {
   final InterstitialAdLoader _loader;
   final DateTime Function() _now;
   final bool _isSupported;
+  final bool Function() _canRequestAds;
 
   InterstitialAdHandle? _loadedAd;
   bool _isLoading = false;
@@ -121,7 +127,11 @@ class InterstitialAdService {
   /// Preloads an interstitial ad if supported and none is already cached or
   /// loading. Never creates timers on unsupported platforms (e.g. widget tests).
   Future<void> preload() async {
-    if (_disposed || !_isSupported || _isLoading || _loadedAd != null) {
+    if (_disposed ||
+        !_isSupported ||
+        !_canRequestAds() ||
+        _isLoading ||
+        _loadedAd != null) {
       return;
     }
     _retryTimer?.cancel();
@@ -158,7 +168,7 @@ class InterstitialAdService {
   ///
   /// Returns `true` if an ad was shown, `false` otherwise.
   Future<bool> onWordOpened(String word) async {
-    if (_disposed || !_isSupported || word.trim().isEmpty) {
+    if (_disposed || !_isSupported || !_canRequestAds() || word.trim().isEmpty) {
       return false;
     }
 
@@ -245,7 +255,9 @@ class InterstitialAdService {
 }
 
 final interstitialAdServiceProvider = Provider<InterstitialAdService>((ref) {
-  final service = InterstitialAdService();
+  final service = InterstitialAdService(
+    canRequestAds: () => ref.read(consentServiceProvider).canRequestAds,
+  );
   ref.onDispose(() {
     unawaited(service.dispose());
   });

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/ads/ad_banner.dart';
+import 'core/ads/consent_service.dart';
 import 'core/ads/interstitial_ad_service.dart';
 import 'core/audio/piper_tts_service.dart';
 import 'core/notifications/reminder_service.dart';
@@ -21,10 +22,19 @@ import 'features/word_breakdown/word_breakdown_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final interstitialAdService = InterstitialAdService();
-  // Start the ads SDK in the background; it never blocks app startup.
-  AdConfig.initialize()
-      .then((_) => interstitialAdService.preload())
+  final consentService = ConsentService();
+  final interstitialAdService = InterstitialAdService(
+    canRequestAds: () => consentService.canRequestAds,
+  );
+  // Gather UMP consent and start the ads SDK in the background so startup is
+  // never blocked.
+  consentService
+      .gatherConsent(
+        onCanRequestAds: () async {
+          await AdConfig.initialize();
+          await interstitialAdService.preload();
+        },
+      )
       .ignore();
 
   // Initialise the notification channel once using the same service instance
@@ -36,6 +46,7 @@ Future<void> main() async {
     ProviderScope(
       overrides: [
         reminderServiceProvider.overrideWithValue(reminderService),
+        consentServiceProvider.overrideWithValue(consentService),
         interstitialAdServiceProvider.overrideWithValue(interstitialAdService),
       ],
       child: const KeyReadApp(),

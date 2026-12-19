@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/ads/ad_banner.dart';
+import '../../core/ads/consent_service.dart';
+import '../../core/ads/interstitial_ad_service.dart';
 import '../../core/notifications/reminder_settings_provider.dart';
 import '../../core/preferences/reading_preferences_provider.dart';
 import '../../core/theme/app_theme.dart';
@@ -411,6 +414,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             MaterialPageRoute<void>(
                               builder: (_) => const PrivacyPolicyScreen(),
                             ),
+                          );
+                        },
+                      ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: ref
+                            .watch(consentServiceProvider)
+                            .privacyOptionsRequiredNotifier,
+                        builder: (context, required, _) {
+                          if (!required) return const SizedBox.shrink();
+                          return Column(
+                            children: [
+                              const _RowDivider(),
+                              _TapRow(
+                                key: const Key('privacy_options_row'),
+                                label: 'Privacy options',
+                                value: '',
+                                onTap: () => unawaited(
+                                  ref
+                                      .read(consentServiceProvider)
+                                      .showPrivacyOptionsForm(
+                                        onCanRequestAds: () async {
+                                          await AdConfig.initialize();
+                                          await ref
+                                              .read(
+                                                interstitialAdServiceProvider,
+                                              )
+                                              .preload();
+                                        },
+                                      ),
+                                ),
+                              ),
+                            ],
                           );
                         },
                       ),

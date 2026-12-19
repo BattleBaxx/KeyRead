@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'consent_service.dart';
 
 /// AdMob configuration.
 ///
@@ -30,32 +33,37 @@ abstract final class AdConfig {
   /// Ads only run on real Android/iOS devices (not in widget tests or web).
   static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  /// Starts the Google Mobile Ads SDK. Safe to call without awaiting.
-  static Future<void> initialize() async {
-    if (!isSupported) return;
-    await MobileAds.instance.initialize();
+  static Future<void>? _initFuture;
+
+  /// Starts the Google Mobile Ads SDK once. Safe to call multiple times or
+  /// without awaiting.
+  static Future<void> initialize() {
+    if (!isSupported) return Future<void>.value();
+    return _initFuture ??= MobileAds.instance.initialize().then((_) {});
   }
 }
 
 /// An anchored adaptive Google banner ad. Takes no space until an ad has
-/// loaded, stays hidden if loading fails (e.g. offline), and automatically
-/// retries with backoff and when the app resumes.
-class AdBanner extends StatefulWidget {
+/// loaded, stays hidden if loading fails (e.g. offline), waits for UMP consent
+/// before requesting ads, and automatically retries with backoff and resume.
+class AdBanner extends ConsumerStatefulWidget {
   const AdBanner({super.key, this.safeArea = true});
 
   final bool safeArea;
 
   @override
-  State<AdBanner> createState() => _AdBannerState();
+  ConsumerState<AdBanner> createState() => _AdBannerState();
 }
 
-class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
+class _AdBannerState extends ConsumerState<AdBanner>
+    with WidgetsBindingObserver {
   static const List<Duration> _retryBackoff = [
     Duration(seconds: 30),
     Duration(seconds: 60),
     Duration(seconds: 120),
   ];
 
+  ConsentService? _consentService;
   BannerAd? _bannerAd;
   AdSize? _adSize;
   bool _loaded = false;
@@ -69,6 +77,19 @@ class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
     super.initState();
     if (AdConfig.isSupported) {
       WidgetsBinding.instance.addObserver(this);
+      final consent = ref.read(consentServiceProvider);
+      _consentService = consent;
+      consent.canRequestAdsNotifier.addListener(_handleConsentChanged);
+    }
+  }
+
+  void _handleConsentChanged() {
+    if (!mounted) return;
+    if (!(_consentService?.canRequestAds ?? false)) return;
+    final width = _lastWidth;
+    if (width != null && width > 0 && !_loaded && !_isLoading) {
+      _retryAttempt = 0;
+      _loadAdaptiveAd(width);
     }
   }
 
@@ -79,13 +100,17 @@ class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
     final width = MediaQuery.sizeOf(context).width.truncate();
     if (width <= 0 || width == _lastWidth) return;
     _lastWidth = width;
+    if (!(_consentService?.canRequestAds ?? false)) return;
     _retryAttempt = 0;
     _loadAdaptiveAd(width);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && !_loaded && !_isLoading) {
+    if (state == AppLifecycleState.resumed &&
+        !_loaded &&
+        !_isLoading &&
+        (_consentService?.canRequestAds ?? false)) {
       final width = _lastWidth;
       if (width != null && width > 0) {
         _retryAttempt = 0;
@@ -159,6 +184,7 @@ class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
   @override
   void dispose() {
     _retryTimer?.cancel();
+    _consentService?.canRequestAdsNotifier.removeListener(_handleConsentChanged);
     if (AdConfig.isSupported) {
       WidgetsBinding.instance.removeObserver(this);
     }
