@@ -48,12 +48,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/keyread_wotd_widget_info" />
         </receiver>
-        <!-- AdMob App ID. This is Google's TEST app ID; replace it with your
-             own from https://admob.google.com before publishing (and update
-             AdConfig.bannerAdUnitId in lib/core/ads/ad_banner.dart). -->
+        <!-- KeyRead production AdMob App ID (debug/profile builds still serve
+             Google test ad units via kReleaseMode in lib/core/ads/ad_banner.dart). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-2473369710951549~8285752227" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -1,22 +1,31 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// AdMob configuration.
 ///
-/// The IDs below are Google's official TEST IDs. They always serve sample ads
-/// and are safe to click while developing. Before publishing, replace them
-/// with your own from https://admob.google.com:
-///   1. [bannerAdUnitId] and [interstitialAdUnitId] here, and
-///   2. the APPLICATION_ID `<meta-data>` in android/app/src/main/AndroidManifest.xml.
-/// Never click your own real ads; AdMob can suspend the account for it.
+/// Release builds (`kReleaseMode`) use KeyRead's production Ad Unit IDs.
+/// Debug and profile builds automatically fall back to Google's official test
+/// Ad Unit IDs so development runs never risk accidental self-clicks.
+/// Never click your own live production ads; AdMob can suspend the account.
 abstract final class AdConfig {
-  static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
-  static const String interstitialAdUnitId =
+  static const String _testBannerAdUnitId =
+      'ca-app-pub-3940256099942544/6300978111';
+  static const String _prodBannerAdUnitId =
+      'ca-app-pub-2473369710951549/6426196440';
+
+  static const String _testInterstitialAdUnitId =
       'ca-app-pub-3940256099942544/1033173712';
+  static const String _prodInterstitialAdUnitId =
+      'ca-app-pub-2473369710951549/7707167728';
+
+  static const String bannerAdUnitId =
+      kReleaseMode ? _prodBannerAdUnitId : _testBannerAdUnitId;
+  static const String interstitialAdUnitId =
+      kReleaseMode ? _prodInterstitialAdUnitId : _testInterstitialAdUnitId;
 
   /// Ads only run on real Android/iOS devices (not in widget tests or web).
   static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);

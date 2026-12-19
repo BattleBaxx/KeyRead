@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/ads/ad_banner.dart';
 import 'package:keyread/core/ads/interstitial_ad_service.dart';
 
 class _FakeInterstitialAdHandle implements InterstitialAdHandle {
@@ -35,6 +36,19 @@ class _FakeInterstitialAdHandle implements InterstitialAdHandle {
 }
 
 void main() {
+  group('AdConfig', () {
+    test('uses Google test Ad Unit IDs outside release mode', () {
+      expect(
+        AdConfig.bannerAdUnitId,
+        'ca-app-pub-3940256099942544/6300978111',
+      );
+      expect(
+        AdConfig.interstitialAdUnitId,
+        'ca-app-pub-3940256099942544/1033173712',
+      );
+    });
+  });
+
   group('InterstitialAdService', () {
     test(
         'shows interstitial on every 2nd word opened and preloads next after dismiss',
