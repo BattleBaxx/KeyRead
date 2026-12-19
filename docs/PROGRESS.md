@@ -8,8 +8,9 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 - **Branch:** `main`
 - **`flutter analyze`:** 0 issues (repo-wide)
-- **`flutter test`:** 332/332 passed
+- **`flutter test`:** 342/342 passed
 - **Android Kotlin build:** `android/gradlew.bat :app:compileDebugKotlin` — `BUILD SUCCESSFUL`
+- **Signed release AAB:** `flutter build appbundle --release` — built `build/app/outputs/bundle/release/app-release.aab` (`133.19 MB`, signed by `CN=KeyRead, OU=Mobile, O=BattleBaxx`)
 - **Open PRs:** none
 - **Database & asset versions:**
   - `words.db`: v1 (`words_db_version`, read-only bundled dictionary, atomic `.tmp` + rename sync)
@@ -44,6 +45,8 @@ Running status and decision log so any agent or contributor (including Claude) c
 | #29 | `d008f99` | Fix Home (`BookmarksScreen`) bottom overflow when soft keyboard is open by moving everything below `InstantSearchBar` into a single `CustomScrollView`, remove nested empty-state scroll view, wrap header title in `Expanded` with ellipsis for `1.30x` text scale, and add keyboard-open regression tests. |
 | #30 | `53474ee` | Add offline-safe AdMob full-page interstitial ads (`InterstitialAdService`) triggered after every **2 words opened** (`WordBreakdownScreen`) with a **60s minimum cooldown**, excluding onboarding's first sample word (`skipInterstitial: true`) and Practice / Listen & Spell rounds, using Google's official Android test interstitial unit ID. |
 | #31 | `ee58532` | Configure KeyRead's production AdMob App ID (`AndroidManifest.xml`), Banner Unit ID, and Interstitial Unit ID (`AdConfig`), keeping Google test ad units active outside release mode via `kReleaseMode`. |
+| #32 | `7c9f531` | Add public `PRIVACY_POLICY.md` (GitHub Issues contact), offline-readable `PrivacyPolicyScreen` with native HTTPS browser channel (`com.battlebaxx.keyread/browser`) + clipboard fallback, and Settings → About **Privacy Policy** row. |
+| #33 | `3a46f9c` | Add Google UMP GDPR consent flow (`ConsentService`), idempotent `AdConfig.initialize()`, consent gating on `AdBanner` / `InterstitialAdService`, and conditional Settings → About **Privacy options** row. |
 
 ## Key Product & Technical Decisions
 
@@ -60,6 +63,6 @@ Running status and decision log so any agent or contributor (including Claude) c
 These items require the repo owner's own accounts/credentials:
 
 - [x] Replace Google test AdMob App ID (`android/app/src/main/AndroidManifest.xml`), Banner Unit ID (`AdConfig.bannerAdUnitId`), and Interstitial Unit ID (`AdConfig.interstitialAdUnitId` in `lib/core/ads/ad_banner.dart`) with production IDs (done in PR #31; debug/profile still use test ad units via `kReleaseMode`)
-- [ ] Add GDPR/UMP consent flow if distributing in EU/UK
-- [ ] Add Privacy Policy URL/link in Settings → About
-- [ ] Configure `android/key.properties` release keystore and verify signed `flutter build appbundle --release`
+- [x] Add GDPR/UMP consent flow if distributing in EU/UK (done in PR #33)
+- [x] Add Privacy Policy URL/link in Settings → About (done in PR #32: `PRIVACY_POLICY.md` + `PrivacyPolicyScreen`)
+- [x] Configure `android/key.properties` release keystore and verify signed `flutter build appbundle --release` (done: `C:\Users\Sanketh\keystores\keyread-release.jks`, `app-release.aab` `133.19 MB`, SHA-1 `88:FC:E0:D5:D3:68:FE:F5:8D:5D:02:0C:26:3C:3A:86:6A:01:F4:16`)

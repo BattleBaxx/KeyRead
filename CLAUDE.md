@@ -24,7 +24,7 @@ A Flutter phonics dictionary Android app that helps users learn word pronunciati
 ```
 lib/
   core/
-    ads/           — AdBanner widget (anchored adaptive + retry), InterstitialAdService (every 2 words, 60s cooldown)
+    ads/           — AdBanner widget (anchored adaptive + retry), InterstitialAdService (every 2 words, 60s cooldown), ConsentService (Google UMP GDPR consent)
     audio/         — PiperTtsService, PiperConfig, PcmBufferCache
     notifications/ — ReminderService, reminder settings provider
     platform/      — WordIntentService (Android PROCESS_TEXT / extra_word MethodChannel)
@@ -47,7 +47,7 @@ lib/
     phrase_reader/ — Paste-a-phrase tokenizer with tappable word lookup chips
     practice/      — Practice mode (Random / Due / Saved / Tricky decks, SRS, card audio)
     progress/      — Progress dashboard (stats, Words Mastered, Best Streak, weekly row, 30-day heatmap; standalone or embedded)
-    settings/      — Settings screen (appearance/theme, reading comfort, haptics, reminders, data, replay tutorial)
+    settings/      — Settings screen (appearance/theme, reading comfort, haptics, reminders, data, replay tutorial, Privacy Policy & Privacy options), PrivacyPolicyScreen
     shell/         — AppShell 3-tab bottom navigation bar (Home · Learn · Progress) with docked AdBanner
     tricky_pairs/  — Same Spelling (heteronyms) and Same Sound (homophones) explorer
     word_breakdown/ — Word detail screen, phonics tiles, homophones strip, search bar
@@ -83,14 +83,15 @@ lib/
 - **Homophones:** `homophonesProvider` on `WordBreakdownScreen` queries `WordsRepository.getHomophonesByIpa()`, excludes the current word, deduplicates by lowercase spelling, and renders a horizontal `SOUNDS LIKE` chip strip.
 - **Theme mode:** `themeModeProvider` persists `theme_mode` (`light` | `dark` | `system`, defaulting to `ThemeMode.light`). `KeyReadApp` passes `theme: AppTheme.light`, `darkTheme: AppTheme.dark`, and `themeMode`.
 - **First-launch routing & reminders:** `KeyReadApp` → `_OnboardingGate` (`onboarding_completed` pref) → `OnboardingScreen` (first launch replaces with `AppShell` + pushes `WordBreakdownScreen(word: 'receipt')`; Settings replay uses `isReplay: true`). `AppShell` hosts **Home · Learn · Progress** with `AdBanner(safeArea: false)` docked above the bar and mounts `ProgressScreen` only when selected so `progressStatsProvider` refreshes on every visit. Daily reminder defaults to ON at 9:00 AM via `ReminderSettingsNotifier.syncDefaultReminder()` (runs once on first launch after initialization; persists `false` if OS permission is denied).
-- **Adaptive & interstitial ads:** `AdBanner` uses `AdSize.getLargeAnchoredAdaptiveBannerAdSize(width)` with exponential backoff retries and `WidgetsBindingObserver` resume recovery. `InterstitialAdService` preloads after `AdConfig.initialize()` in `main.dart`, triggers on `WordBreakdownScreen` open every 2 words with a 60-second cooldown, skips onboarding's sample word (`skipInterstitial: true`) and Practice / Listen & Spell rounds, retries offline loads with `30s / 60s / 120s` backoff, and never creates timers on unsupported platforms (e.g. widget tests).
+- **Adaptive, interstitial & consent ads:** `ConsentService` gathers Google UMP consent at startup (`main.dart`) before `AdConfig.initialize()`, `AdBanner`, or `InterstitialAdService` request ads, and surfaces Settings → **Privacy options** when `PrivacyOptionsRequirementStatus.required`. `AdBanner` uses `AdSize.getLargeAnchoredAdaptiveBannerAdSize(width)` with exponential backoff retries and `WidgetsBindingObserver` resume recovery. `InterstitialAdService` triggers on `WordBreakdownScreen` open every 2 words with a 60-second cooldown, skips onboarding's sample word (`skipInterstitial: true`) and Practice / Listen & Spell rounds, retries offline loads with `30s / 60s / 120s` backoff, and never creates timers on unsupported platforms (e.g. widget tests).
+- **Privacy Policy:** `PRIVACY_POLICY.md` at repo root is mirrored offline in `PrivacyPolicyScreen` (Settings → About), using native `com.battlebaxx.keyread/browser` (`openUrl`, `https://` only) with clipboard fallback.
 
 ## Notes
 
 - All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10).
-- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25), `PracticeCard` layout fix (PR #26), Home/Learn/Progress Bottom Navigation & Tactile Learn Tab (PR #27), Default-On Daily Reminder (PR #28), Home Keyboard Overflow Fix (PR #29), Interstitial Word Ads (PR #30), Production AdMob IDs (PR #31).
-- Baseline verification on `main`: **0 `flutter analyze` issues**, **332 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
+- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25), `PracticeCard` layout fix (PR #26), Home/Learn/Progress Bottom Navigation & Tactile Learn Tab (PR #27), Default-On Daily Reminder (PR #28), Home Keyboard Overflow Fix (PR #29), Interstitial Word Ads (PR #30), Production AdMob IDs (PR #31), Privacy Policy & Settings Link (PR #32), Google UMP GDPR Consent Flow (PR #33).
+- Baseline verification on `main`: **0 `flutter analyze` issues**, **342 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**, signed `flutter build appbundle --release` **133.19 MB**.
 - Unused `cupertino_icons` and `permission_handler` were removed (notifications use `flutter_local_notifications`'s built-in permission API).
 - Voice search / ASR was permanently removed (CR-05). No `sherpa_onnx` dependency. `assets/asr/` directory no longer exists.
-- Remaining pre-release items requiring owner credentials: GDPR/UMP consent flow if targeting EU/UK, Privacy Policy URL/link in Settings → About, and Play Store release signing keystore (`android/key.properties`) + signed `.aab` build.
+- All code-side pre-release items are complete (production AdMob IDs, `PRIVACY_POLICY.md` + Settings link, Google UMP GDPR consent, local release keystore + verified signed `.aab`). Next step is uploading `app-release.aab` and completing declarations in Google Play Console.
 - `.gitignore` ignores `docs/design/` and `docs/superpowers/` (while `docs/CODE_REVIEW_TRACKER.md` and explicitly tracked specs/plans remain tracked in git).
