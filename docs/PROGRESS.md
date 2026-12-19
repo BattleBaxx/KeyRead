@@ -8,7 +8,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 - **Branch:** `main`
 - **`flutter analyze`:** 0 issues (repo-wide)
-- **`flutter test`:** 322/322 passed
+- **`flutter test`:** 324/324 passed
 - **Android Kotlin build:** `android/gradlew.bat :app:compileDebugKotlin` — `BUILD SUCCESSFUL`
 - **Open PRs:** none
 - **Database & asset versions:**
@@ -41,6 +41,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 | #26 | `ba8a423` | Fix `PracticeCard` tall/narrow layout bug (`Center` + `ConstrainedBox(minWidth: double.infinity, minHeight: 280)` + `MainAxisSize.min`), bump back-face play/rating touch targets to ≥48dp, and add portrait & compact `1.30x` text-scale regression tests. |
 | #27 | `a18c96d` | Add **Home · Learn · Progress** bottom navigation bar (`AppShell`), dedicated **Learn** tab (`LearnScreen`) with full-width tactile 3D keycap cards for all 5 learning tools, clean up `BookmarksScreen` (removed horizontal tools strip), add `embedded` support on `BookmarksScreen`/`ProgressScreen` and `safeArea` on `AdBanner`, and fix `ListenSpellScreen` `0.75x Slow` / `Hint` button overflow. |
 | #28 | `8cddf84` | Enable **Daily reminder** by default at 9:00 AM (`reminderSettingsProvider` + `SettingsScreen`) with one-time first-launch OS permission/schedule sync (`syncDefaultReminder()`). |
+| #29 | `d008f99` | Fix Home (`BookmarksScreen`) bottom overflow when soft keyboard is open by moving everything below `InstantSearchBar` into a single `CustomScrollView`, remove nested empty-state scroll view, wrap header title in `Expanded` with ellipsis for `1.30x` text scale, and add keyboard-open regression tests. |
 
 ## Key Product & Technical Decisions
 
