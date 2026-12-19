@@ -232,5 +232,24 @@ void main() {
       expect(loadCalls, 1);
       expect(handle.showCalls, 0);
     });
+
+    test('does not load or show when canRequestAds returns false', () async {
+      var loadCalls = 0;
+      final service = InterstitialAdService(
+        isSupported: true,
+        canRequestAds: () => false,
+        loader: (_) async {
+          loadCalls++;
+          return _FakeInterstitialAdHandle();
+        },
+      );
+      addTearDown(service.dispose);
+
+      await service.preload();
+      expect(await service.onWordOpened('one'), isFalse);
+      expect(await service.onWordOpened('two'), isFalse);
+      expect(loadCalls, 0);
+      expect(service.hasLoadedAd, isFalse);
+    });
   });
 }
