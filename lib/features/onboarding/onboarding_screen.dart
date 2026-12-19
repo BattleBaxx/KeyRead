@@ -44,7 +44,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const WordBreakdownScreen(word: 'receipt'),
+          builder: (_) => const WordBreakdownScreen(
+            word: 'receipt',
+            skipInterstitial: true,
+          ),
         ),
       );
     }
