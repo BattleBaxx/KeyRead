@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/ads/ad_banner.dart';
+import '../../core/ads/interstitial_ad_service.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/keycap_button.dart';
@@ -43,6 +44,7 @@ class WordBreakdownScreen extends ConsumerStatefulWidget {
     required this.word,
     this.onNavigateToHome,
     this.onNavigateToWord,
+    this.skipInterstitial = false,
   });
 
   final String word;
@@ -52,6 +54,10 @@ class WordBreakdownScreen extends ConsumerStatefulWidget {
 
   /// Optional override when picking a new word via search.
   final ValueChanged<String>? onNavigateToWord;
+
+  /// When `true`, skips counting this open toward the interstitial ad trigger
+  /// (used for onboarding's first sample word).
+  final bool skipInterstitial;
 
   @override
   ConsumerState<WordBreakdownScreen> createState() =>
@@ -121,6 +127,11 @@ class _WordBreakdownScreenState extends ConsumerState<WordBreakdownScreen> {
   void _recordHistory(String word) {
     final notifier = ref.read(bookmarksProvider.notifier);
     unawaited(notifier.recordView(word));
+    if (!widget.skipInterstitial) {
+      unawaited(
+        ref.read(interstitialAdServiceProvider).onWordOpened(word),
+      );
+    }
   }
 
   String _wordActiveId(WordEntry entry) => 'word_${entry.id}';

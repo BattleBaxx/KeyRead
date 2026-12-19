@@ -10,11 +10,13 @@ import 'package:material_ui/material_ui.dart';
 /// The IDs below are Google's official TEST IDs. They always serve sample ads
 /// and are safe to click while developing. Before publishing, replace them
 /// with your own from https://admob.google.com:
-///   1. [bannerAdUnitId] here, and
+///   1. [bannerAdUnitId] and [interstitialAdUnitId] here, and
 ///   2. the APPLICATION_ID `<meta-data>` in android/app/src/main/AndroidManifest.xml.
 /// Never click your own real ads; AdMob can suspend the account for it.
 abstract final class AdConfig {
   static const String bannerAdUnitId = 'ca-app-pub-3940256099942544/6300978111';
+  static const String interstitialAdUnitId =
+      'ca-app-pub-3940256099942544/1033173712';
 
   /// Ads only run on real Android/iOS devices (not in widget tests or web).
   static bool get isSupported => !kIsWeb && (Platform.isAndroid || Platform.isIOS);

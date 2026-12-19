@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/ads/interstitial_ad_service.dart';
 import 'package:keyread/core/audio/piper_config.dart';
 import 'package:keyread/core/audio/piper_tts_service.dart';
 import 'package:keyread/core/theme/app_theme.dart';
@@ -843,6 +844,81 @@ void main() {
       expect(find.text('SOUNDS LIKE'), findsNothing);
     });
   });
+
+  group('Interstitial ad tracking on WordBreakdownScreen', () {
+    testWidgets(
+        'notifies InterstitialAdService once on open unless skipInterstitial is true',
+        (tester) async {
+      final userDatabase = _InMemoryUserDatabase();
+      final repo = _InMemoryWordsRepository(_buildTestEntries());
+      final spy = _SpyInterstitialAdService();
+      addTearDown(spy.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('normal_open'),
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _TestWordsRepositoryNotifier(repo),
+            ),
+            userDatabaseProvider.overrideWith(
+              () => _TestUserDatabaseNotifier(userDatabase),
+            ),
+            piperTtsServiceProvider.overrideWith(
+              _NoOpPiperTtsServiceNotifier.new,
+            ),
+            interstitialAdServiceProvider.overrideWithValue(spy),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const WordBreakdownScreen(word: 'receipt'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(spy.openedWords, ['receipt']);
+
+      spy.openedWords.clear();
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('skipped_open'),
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _TestWordsRepositoryNotifier(repo),
+            ),
+            userDatabaseProvider.overrideWith(
+              () => _TestUserDatabaseNotifier(userDatabase),
+            ),
+            piperTtsServiceProvider.overrideWith(
+              _NoOpPiperTtsServiceNotifier.new,
+            ),
+            interstitialAdServiceProvider.overrideWithValue(spy),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const WordBreakdownScreen(
+              word: 'receipt',
+              skipInterstitial: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(spy.openedWords, isEmpty);
+    });
+  });
+}
+
+class _SpyInterstitialAdService extends InterstitialAdService {
+  _SpyInterstitialAdService() : super(isSupported: false);
+
+  final List<String> openedWords = [];
+
+  @override
+  Future<bool> onWordOpened(String word) async {
+    openedWords.add(word);
+    return false;
+  }
 }
 
 Map<String, List<WordEntry>> _buildTestEntries() {
