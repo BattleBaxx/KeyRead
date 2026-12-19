@@ -105,9 +105,11 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 448),
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.pageMargin,
-            vertical: AppSpacing.gutterXl,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.pageMargin,
+            AppSpacing.gutterXl,
+            AppSpacing.pageMargin,
+            0,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -118,49 +120,72 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
 
               // Prominent Search Bar
               InstantSearchBar(onWordSelected: _openWord),
-              const SizedBox(height: AppSpacing.section),
 
-              // Word of the Day
-              _buildWotdCard(),
-
-              // Tappable Word List Header with Recent | Saved Toggle
-              _buildListHeader(palette),
-              const SizedBox(height: AppSpacing.gutterMd),
-
-              // Word List Cards
+              // Scrollable body below search so soft keyboard never causes overflow
               Expanded(
-                child: summariesAsync.when(
-                  loading: () => Center(
-                    child: CircularProgressIndicator(
-                      color: palette.cobalt,
+                child: CustomScrollView(
+                  slivers: [
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSpacing.section),
                     ),
-                  ),
-                  error: (err, _) => Center(
-                    child: Text(
-                      'Could not load words.',
-                      style: AppTypography.bodyMd.copyWith(
-                        color: palette.onSurface,
+
+                    // Word of the Day
+                    SliverToBoxAdapter(child: _buildWotdCard()),
+
+                    // Tappable Word List Header with Recent | Saved Toggle
+                    SliverToBoxAdapter(child: _buildListHeader(palette)),
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSpacing.gutterMd),
+                    ),
+
+                    // Word List Cards
+                    summariesAsync.when(
+                      loading: () => SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: palette.cobalt,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  data: (summaries) {
-                    if (summaries.isEmpty) {
-                      return _buildEmptyState(palette);
-                    }
-                    return ListView.separated(
-                      key: const Key('word_list_cards'),
-                      itemCount: summaries.length,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(height: AppSpacing.gutterSm),
-                      itemBuilder: (context, index) {
-                        final item = summaries[index];
-                        return _WordSummaryCard(
-                          summary: item,
-                          onTap: () => _openWord(item.word),
+                      error: (err, _) => SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Center(
+                          child: Text(
+                            'Could not load words.',
+                            style: AppTypography.bodyMd.copyWith(
+                              color: palette.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                      data: (summaries) {
+                        if (summaries.isEmpty) {
+                          return SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: _buildEmptyState(palette),
+                          );
+                        }
+                        return SliverList.separated(
+                          key: const Key('word_list_cards'),
+                          itemCount: summaries.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: AppSpacing.gutterSm),
+                          itemBuilder: (context, index) {
+                            final item = summaries[index];
+                            return _WordSummaryCard(
+                              summary: item,
+                              onTap: () => _openWord(item.word),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
+                    ),
+
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: AppSpacing.gutterXl),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -257,13 +282,16 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             ),
           ),
           const SizedBox(width: AppSpacing.gutterSm),
-          Text(
-            'KeyRead',
-            style: AppTypography.headlineSm.copyWith(
-              color: palette.onSurface,
+          Expanded(
+            child: Text(
+              'KeyRead',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTypography.headlineSm.copyWith(
+                color: palette.onSurface,
+              ),
             ),
           ),
-          const Spacer(),
           streakAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
@@ -391,7 +419,7 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     final isSavedTab = _filter == WordListFilter.saved;
     return Center(
       key: const Key('bookmarks_empty_state'),
-      child: SingleChildScrollView(
+      child: Padding(
         padding: const EdgeInsets.all(AppSpacing.gutterXl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
