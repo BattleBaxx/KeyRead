@@ -10,6 +10,7 @@ import '../../core/theme/theme_mode_provider.dart';
 import '../../data/database/user_database.dart';
 import '../bookmarks/bookmarks_provider.dart';
 import '../onboarding/onboarding_screen.dart';
+import 'privacy_policy_screen.dart';
 
 /// iOS-style grouped settings screen. Pushed from [BookmarksScreen._buildHeader]
 /// via a [MaterialPageRoute]. All changes are applied immediately — no save
@@ -396,6 +397,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             MaterialPageRoute<void>(
                               builder: (_) =>
                                   const OnboardingScreen(isReplay: true),
+                            ),
+                          );
+                        },
+                      ),
+                      const _RowDivider(),
+                      _TapRow(
+                        key: const Key('privacy_policy_row'),
+                        label: 'Privacy Policy',
+                        value: '',
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const PrivacyPolicyScreen(),
                             ),
                           );
                         },

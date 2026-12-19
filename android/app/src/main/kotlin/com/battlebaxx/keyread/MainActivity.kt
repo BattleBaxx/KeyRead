@@ -1,6 +1,8 @@
 package com.battlebaxx.keyread
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -9,6 +11,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val INTENT_CHANNEL = "com.battlebaxx.keyread/intent"
         private const val WIDGET_CHANNEL = "com.battlebaxx.keyread/widget"
+        private const val BROWSER_CHANNEL = "com.battlebaxx.keyread/browser"
         private const val EXTRA_WORD = "extra_word"
     }
 
@@ -50,6 +53,31 @@ class MainActivity : FlutterActivity() {
                         streak = streak,
                     )
                     result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BROWSER_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openUrl" -> {
+                    val url = (call.argument<String>("url") ?: "").trim()
+                    if (url.isEmpty() || !url.startsWith("https://")) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                        startActivity(viewIntent)
+                        result.success(true)
+                    } catch (_: ActivityNotFoundException) {
+                        result.success(false)
+                    } catch (_: SecurityException) {
+                        result.success(false)
+                    }
                 }
                 else -> result.notImplemented()
             }
