@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
-import '../bookmarks/bookmarks_screen.dart';
+import '../shell/app_shell.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import 'onboarding_provider.dart';
 
@@ -40,7 +40,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       Navigator.of(context).pop();
     } else {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(builder: (_) => const BookmarksScreen()),
+        MaterialPageRoute<void>(builder: (_) => const AppShell()),
       );
       Navigator.of(context).push(
         MaterialPageRoute<void>(
