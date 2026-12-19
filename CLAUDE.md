@@ -15,7 +15,7 @@ A Flutter phonics dictionary Android app that helps users learn word pronunciati
 - **TTS:** Piper ONNX model running in a background Dart isolate (`piper_tts_service.dart`), default 1.0x speed
 - **Audio:** `flutter_pcm_sound` for PCM playback
 - **Notifications:** `flutter_local_notifications` + `timezone` for daily reminders
-- **Ads:** `google_mobile_ads` (currently using test IDs)
+- **Ads:** `google_mobile_ads` (production App/Banner/Interstitial IDs active in `kReleaseMode`; debug/profile builds use Google test ad units)
 - **CI:** GitHub Actions (`.github/workflows/ci.yml`) running `flutter analyze` and `flutter test` on pushes/PRs to `main`
 - **Testing:** `flutter_test` + `sqflite_common_ffi` for in-memory DB tests
 
@@ -88,9 +88,9 @@ lib/
 ## Notes
 
 - All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10).
-- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25), `PracticeCard` layout fix (PR #26), Home/Learn/Progress Bottom Navigation & Tactile Learn Tab (PR #27), Default-On Daily Reminder (PR #28), Home Keyboard Overflow Fix (PR #29), Interstitial Word Ads (PR #30).
-- Baseline verification on `main`: **0 `flutter analyze` issues**, **331 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
+- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25), `PracticeCard` layout fix (PR #26), Home/Learn/Progress Bottom Navigation & Tactile Learn Tab (PR #27), Default-On Daily Reminder (PR #28), Home Keyboard Overflow Fix (PR #29), Interstitial Word Ads (PR #30), Production AdMob IDs (PR #31).
+- Baseline verification on `main`: **0 `flutter analyze` issues**, **332 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
 - Unused `cupertino_icons` and `permission_handler` were removed (notifications use `flutter_local_notifications`'s built-in permission API).
 - Voice search / ASR was permanently removed (CR-05). No `sherpa_onnx` dependency. `assets/asr/` directory no longer exists.
-- Remaining pre-release items requiring owner credentials: real AdMob App/Unit IDs (`lib/core/ads/ad_banner.dart` & `android/app/src/main/AndroidManifest.xml`) + GDPR/UMP consent if targeting EU/UK, and Play Store release signing / privacy policy link.
+- Remaining pre-release items requiring owner credentials: GDPR/UMP consent flow if targeting EU/UK, Privacy Policy URL/link in Settings → About, and Play Store release signing keystore (`android/key.properties`) + signed `.aab` build.
 - `.gitignore` ignores `docs/design/` and `docs/superpowers/` (while `docs/CODE_REVIEW_TRACKER.md` and explicitly tracked specs/plans remain tracked in git).
