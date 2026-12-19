@@ -469,5 +469,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No tricky words available'), findsOneWidget);
     });
+
+    testWidgets(
+        'renders full-width balanced flashcard on portrait phone viewport',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _FakeWordsRepositoryNotifier(
+                _FakePracticeWordsRepository(_sampleWords),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const PracticeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final frontSize =
+          tester.getSize(find.byKey(const ValueKey('practice_card_front')));
+      expect(frontSize.width, closeTo(412 - AppSpacing.pageMargin * 2, 1.0));
+      expect(frontSize.height, greaterThanOrEqualTo(280.0));
+      expect(frontSize.height, lessThanOrEqualTo(400.0));
+
+      await tester.tap(find.byKey(const Key('practice_card_tap')));
+      await tester.pumpAndSettle();
+
+      final backSize =
+          tester.getSize(find.byKey(const ValueKey('practice_card_back')));
+      expect(backSize.width, closeTo(frontSize.width, 1.0));
+      expect(backSize.height, greaterThanOrEqualTo(280.0));
+    });
+
+    testWidgets(
+        'does not overflow on compact viewport with extra-large text scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 460);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            wordsRepositoryProvider.overrideWith(
+              () => _FakeWordsRepositoryNotifier(
+                _FakePracticeWordsRepository(_sampleWords),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.30),
+              ),
+              child: child!,
+            ),
+            home: const PracticeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('practice_card_tap')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
   });
 }
