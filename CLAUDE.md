@@ -39,14 +39,16 @@ lib/
     models/        — WordEntry, PhonicsChunk
     repositories/  — WordsRepository (read-only queries, homophones, heteronyms, tricky words, patterns)
   features/
-    bookmarks/     — Home screen, Tools hub strip, bookmarks/recent lists, providers
+    bookmarks/     — Home screen (search, WOTD, bookmarks/recent lists, providers; embedded in AppShell)
+    learn/         — Dedicated Learn tab with full-width tactile 3D keycap cards for all 5 tools
     listen_spell/  — Listen & Spell audio quiz mode (SRS-integrated)
     onboarding/    — First-launch 4-page onboarding tutorial
     patterns/      — Tricky phonics patterns guide (10 rules + word lists)
     phrase_reader/ — Paste-a-phrase tokenizer with tappable word lookup chips
     practice/      — Practice mode (Random / Due / Saved / Tricky decks, SRS, card audio)
-    progress/      — Progress dashboard (stats, Words Mastered, Best Streak, weekly row, 30-day heatmap)
+    progress/      — Progress dashboard (stats, Words Mastered, Best Streak, weekly row, 30-day heatmap; standalone or embedded)
     settings/      — Settings screen (appearance/theme, reading comfort, haptics, reminders, data, replay tutorial)
+    shell/         — AppShell 3-tab bottom navigation bar (Home · Learn · Progress) with docked AdBanner
     tricky_pairs/  — Same Spelling (heteronyms) and Same Sound (homophones) explorer
     word_breakdown/ — Word detail screen, phonics tiles, homophones strip, search bar
 ```
@@ -80,14 +82,14 @@ lib/
 - **Fresh stats & patterns:** `progressStatsProvider` and `patternWordsProvider` use `FutureProvider.autoDispose` so data reloads fresh on every visit.
 - **Homophones:** `homophonesProvider` on `WordBreakdownScreen` queries `WordsRepository.getHomophonesByIpa()`, excludes the current word, deduplicates by lowercase spelling, and renders a horizontal `SOUNDS LIKE` chip strip.
 - **Theme mode:** `themeModeProvider` persists `theme_mode` (`light` | `dark` | `system`, defaulting to `ThemeMode.light`). `KeyReadApp` passes `theme: AppTheme.light`, `darkTheme: AppTheme.dark`, and `themeMode`.
-- **First-launch routing:** `KeyReadApp` → `_OnboardingGate` (`onboarding_completed` pref) → `OnboardingScreen` (first launch replaces with `BookmarksScreen` + pushes `WordBreakdownScreen(word: 'receipt')`; Settings replay uses `isReplay: true`).
+- **First-launch routing & reminders:** `KeyReadApp` → `_OnboardingGate` (`onboarding_completed` pref) → `OnboardingScreen` (first launch replaces with `AppShell` + pushes `WordBreakdownScreen(word: 'receipt')`; Settings replay uses `isReplay: true`). `AppShell` hosts **Home · Learn · Progress** with `AdBanner(safeArea: false)` docked above the bar and mounts `ProgressScreen` only when selected so `progressStatsProvider` refreshes on every visit. Daily reminder defaults to ON at 9:00 AM via `ReminderSettingsNotifier.syncDefaultReminder()` (runs once on first launch after initialization; persists `false` if OS permission is denied).
 - **Adaptive ads:** `AdBanner` uses `AdSize.getLargeAnchoredAdaptiveBannerAdSize(width)` with exponential backoff retries and `WidgetsBindingObserver` resume recovery.
 
 ## Notes
 
 - All code review items **CR-01 through CR-19** are complete (`docs/CODE_REVIEW_TRACKER.md`, PRs #6–#10).
-- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25).
-- Baseline verification on `main`: **0 `flutter analyze` issues**, **307 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
+- Merged feature PRs on `main`: Onboarding (PR #11), Progress Dashboard (PR #12), Zero-Analyze + CI (PR #13), Homophones (PR #14), Tricky Phonics Patterns Guide (PR #15), Practice Decks + SRS + Card Audio (PR #16), Dark Mode Theme + Appearance Setting (PR #17), Android `PROCESS_TEXT` (PR #18), Progress Best Streak + 30-day Heatmap (PR #19), Android Home Screen Widget (PR #20), Phrase Reader (PR #21), Listen & Spell (PR #22), Reading Comfort & Haptics (PR #23), Tricky Pairs (PR #24), Home Tools Hub + Widget Sync + Gradle fix (PR #25), `PracticeCard` layout fix (PR #26), Home/Learn/Progress Bottom Navigation & Tactile Learn Tab (PR #27), Default-On Daily Reminder (PR #28).
+- Baseline verification on `main`: **0 `flutter analyze` issues**, **322 passing tests** (`flutter test`), `android/gradlew.bat :app:compileDebugKotlin` **BUILD SUCCESSFUL**.
 - Unused `cupertino_icons` and `permission_handler` were removed (notifications use `flutter_local_notifications`'s built-in permission API).
 - Voice search / ASR was permanently removed (CR-05). No `sherpa_onnx` dependency. `assets/asr/` directory no longer exists.
 - Remaining pre-release items requiring owner credentials: real AdMob App/Unit IDs (`lib/core/ads/ad_banner.dart` & `android/app/src/main/AndroidManifest.xml`) + GDPR/UMP consent if targeting EU/UK, and Play Store release signing / privacy policy link.
