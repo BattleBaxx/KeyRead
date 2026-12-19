@@ -15,6 +15,9 @@ import 'package:keyread/features/word_breakdown/widgets/phonics_tile.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _StubUserDatabase extends UserDatabase {
+  _StubUserDatabase({this.recentHistory = const []});
+
+  final List<String> recentHistory;
   int recordAppOpenCalls = 0;
 
   @override
@@ -29,7 +32,8 @@ class _StubUserDatabase extends UserDatabase {
   Future<List<String>> getBookmarks() async => [];
 
   @override
-  Future<List<String>> getRecentHistory({int limit = 20}) async => [];
+  Future<List<String>> getRecentHistory({int limit = 20}) async =>
+      recentHistory.take(limit).toList();
 
   @override
   Future<bool> toggleBookmark(String word) async => false;
@@ -289,6 +293,90 @@ void main() {
         'meaning': _wotdEntry.simpleMeaning,
         'streak': 4,
       });
+    });
+
+    testWidgets(
+        'does not overflow with soft keyboard open and recent suggestions shown',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+      addTearDown(tester.view.reset);
+
+      final db = _StubUserDatabase(
+        recentHistory: const [
+          'antagonist',
+          'tap',
+          'receipt',
+          'pharmacy',
+          'pseudonym',
+        ],
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userDatabaseProvider.overrideWith(
+              () => _StubUserDatabaseNotifier(db),
+            ),
+            streakProvider.overrideWith((ref) async => 1),
+            wotdProvider.overrideWith((ref) async => _wotdEntry),
+            wordSummariesProvider.overrideWith((ref, filter) async {
+              return [
+                buildWordSummary('castle', [_wotdEntry], isSaved: false),
+              ];
+            }),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const BookmarksScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('word_search_input')));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('prefix_suggestions_list')), findsOneWidget);
+    });
+
+    testWidgets(
+        'does not overflow with soft keyboard, 1.30x text scale, and empty list',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 380);
+      addTearDown(tester.view.reset);
+
+      final db = _StubUserDatabase();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            userDatabaseProvider.overrideWith(
+              () => _StubUserDatabaseNotifier(db),
+            ),
+            streakProvider.overrideWith((ref) async => 1),
+            wotdProvider.overrideWith((ref) async => _wotdEntry),
+            wordSummariesProvider.overrideWith((ref, filter) async => const []),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.30),
+              ),
+              child: child!,
+            ),
+            home: const BookmarksScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
     });
   });
 }
