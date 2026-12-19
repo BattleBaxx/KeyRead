@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:keyread/core/notifications/reminder_settings_provider.dart';
 import 'package:keyread/core/preferences/reading_preferences_provider.dart';
 import 'package:keyread/core/theme/theme_mode_provider.dart';
 import 'package:keyread/data/database/user_database.dart';
+import 'package:keyread/features/settings/privacy_policy_screen.dart';
 import 'package:keyread/features/settings/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -376,6 +378,78 @@ void main() {
     expect(toggle.value, isTrue);
     expect(find.byKey(const Key('reminder_time_row')), findsOneWidget);
     expect(find.text('9:00 AM'), findsWidgets);
+  });
+
+  testWidgets('privacy policy row opens PrivacyPolicyScreen', (tester) async {
+    final db = _TrackingUserDatabase();
+    await tester.pumpWidget(
+      _buildSettingsScreen(db: db, reminderEnabled: false),
+    );
+    await tester.pumpAndSettle();
+
+    final rowFinder = find.byKey(const Key('privacy_policy_row'));
+    await tester.scrollUntilVisible(
+      rowFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(rowFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Privacy Policy'), findsOneWidget);
+    expect(find.textContaining('stored on your device'), findsOneWidget);
+    expect(find.text('Advertising via Google AdMob'), findsOneWidget);
+  });
+
+  testWidgets(
+      'PrivacyPolicyScreen opens online URL or copies link when unavailable',
+      (tester) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        final args = call.arguments as Map<dynamic, dynamic>;
+        copiedText = args['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final openedUrls = <String>[];
+    var shouldOpen = true;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PrivacyPolicyScreen(
+          openUrlOverride: (url) async {
+            openedUrls.add(url);
+            return shouldOpen;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.byKey(const Key('privacy_policy_open_online'));
+    await tester.scrollUntilVisible(
+      button,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(openedUrls, [kPrivacyPolicyUrl]);
+    expect(find.text('Link copied to clipboard'), findsNothing);
+
+    shouldOpen = false;
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(openedUrls, [kPrivacyPolicyUrl, kPrivacyPolicyUrl]);
+    expect(copiedText, kPrivacyPolicyUrl);
+    expect(find.text('Link copied to clipboard'), findsOneWidget);
   });
 }
 
