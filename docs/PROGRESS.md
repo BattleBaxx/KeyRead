@@ -8,7 +8,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 - **Branch:** `main`
 - **`flutter analyze`:** 0 issues (repo-wide)
-- **`flutter test`:** 324/324 passed
+- **`flutter test`:** 331/331 passed
 - **Android Kotlin build:** `android/gradlew.bat :app:compileDebugKotlin` — `BUILD SUCCESSFUL`
 - **Open PRs:** none
 - **Database & asset versions:**
@@ -42,6 +42,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 | #27 | `a18c96d` | Add **Home · Learn · Progress** bottom navigation bar (`AppShell`), dedicated **Learn** tab (`LearnScreen`) with full-width tactile 3D keycap cards for all 5 learning tools, clean up `BookmarksScreen` (removed horizontal tools strip), add `embedded` support on `BookmarksScreen`/`ProgressScreen` and `safeArea` on `AdBanner`, and fix `ListenSpellScreen` `0.75x Slow` / `Hint` button overflow. |
 | #28 | `8cddf84` | Enable **Daily reminder** by default at 9:00 AM (`reminderSettingsProvider` + `SettingsScreen`) with one-time first-launch OS permission/schedule sync (`syncDefaultReminder()`). |
 | #29 | `d008f99` | Fix Home (`BookmarksScreen`) bottom overflow when soft keyboard is open by moving everything below `InstantSearchBar` into a single `CustomScrollView`, remove nested empty-state scroll view, wrap header title in `Expanded` with ellipsis for `1.30x` text scale, and add keyboard-open regression tests. |
+| #30 | `53474ee` | Add offline-safe AdMob full-page interstitial ads (`InterstitialAdService`) triggered after every **2 words opened** (`WordBreakdownScreen`) with a **60s minimum cooldown**, excluding onboarding's first sample word (`skipInterstitial: true`) and Practice / Listen & Spell rounds, using Google's official Android test interstitial unit ID. |
 
 ## Key Product & Technical Decisions
 
@@ -57,7 +58,7 @@ Running status and decision log so any agent or contributor (including Claude) c
 
 These items require the repo owner's own accounts/credentials:
 
-- [ ] Replace Google test AdMob App ID (`android/app/src/main/AndroidManifest.xml`) and Banner Unit ID (`lib/core/ads/ad_banner.dart`) with production IDs
+- [ ] Replace Google test AdMob App ID (`android/app/src/main/AndroidManifest.xml`), Banner Unit ID (`AdConfig.bannerAdUnitId`), and Interstitial Unit ID (`AdConfig.interstitialAdUnitId` in `lib/core/ads/ad_banner.dart`) with production IDs
 - [ ] Add GDPR/UMP consent flow if distributing in EU/UK
 - [ ] Add Privacy Policy URL/link in Settings → About
 - [ ] Configure `android/key.properties` release keystore and verify signed `flutter build appbundle --release`

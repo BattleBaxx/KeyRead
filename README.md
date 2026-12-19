@@ -120,7 +120,7 @@ flowchart LR
 
 | Directory | Description |
 |---|---|
-| `lib/core/ads` | Adaptive AdMob banner widget with offline-safe retry handling. |
+| `lib/core/ads` | Adaptive AdMob banner widget and offline-safe interstitial ad service (`InterstitialAdService`, every 2 words opened with a 60s cooldown). |
 | `lib/core/audio` | The Piper engine: voice config parsing, IPA-to-ID tokenization, ONNX inference in a background isolate, PCM playback and clip caching. |
 | `lib/core/notifications` | Daily local reminder scheduling and settings state. |
 | `lib/core/platform` | Android `PROCESS_TEXT` and deep-link word intent bridge (`WordIntentService`). |
