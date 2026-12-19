@@ -244,7 +244,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final palette = context.palette;
     final settingsAsync = ref.watch(reminderSettingsProvider);
     final settings = settingsAsync.asData?.value;
-    final enabled = settings?.enabled ?? false;
+    final enabled = settings?.enabled ?? true;
     final time = settings?.time ?? const TimeOfDay(hour: 9, minute: 0);
     final themeMode = ref.watch(themeModeProvider).asData?.value ?? ThemeMode.light;
     final readingPrefs =

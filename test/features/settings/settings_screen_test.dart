@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:keyread/core/notifications/reminder_service.dart';
 import 'package:keyread/core/notifications/reminder_settings_provider.dart';
 import 'package:keyread/core/preferences/reading_preferences_provider.dart';
 import 'package:keyread/core/theme/theme_mode_provider.dart';
@@ -353,4 +354,38 @@ void main() {
     expect(prefs.getBool('reading_extra_spacing'), isTrue);
     expect(prefs.getBool('haptics_enabled'), isFalse);
   });
+
+  testWidgets('daily reminder defaults to on at 9:00 AM on first launch',
+      (tester) async {
+    final db = _TrackingUserDatabase();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          userDatabaseProvider.overrideWith(
+            () => _TrackingUserDatabaseNotifier(db),
+          ),
+          reminderServiceProvider.overrideWithValue(_FakeReminderService()),
+        ],
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final toggle =
+        tester.widget<Switch>(find.byKey(const Key('reminder_toggle')));
+    expect(toggle.value, isTrue);
+    expect(find.byKey(const Key('reminder_time_row')), findsOneWidget);
+    expect(find.text('9:00 AM'), findsWidgets);
+  });
+}
+
+class _FakeReminderService extends ReminderService {
+  @override
+  Future<bool> requestPermission() async => true;
+
+  @override
+  Future<void> schedule(TimeOfDay time) async {}
+
+  @override
+  Future<void> cancel() async {}
 }
