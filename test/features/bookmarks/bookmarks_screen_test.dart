@@ -131,12 +131,7 @@ void main() {
       expect(find.bySemanticsLabel('3 day streak'), findsOneWidget);
       expect(find.bySemanticsLabel('Recent words'), findsOneWidget);
       expect(find.bySemanticsLabel('Saved words'), findsOneWidget);
-      expect(find.bySemanticsLabel('Start practice'), findsOneWidget);
-      expect(find.byKey(const Key('home_tools_strip')), findsOneWidget);
-      expect(find.byKey(const Key('tab_listen_spell')), findsOneWidget);
-      expect(find.byKey(const Key('tab_patterns')), findsOneWidget);
-      expect(find.byKey(const Key('tab_tricky_pairs')), findsOneWidget);
-      expect(find.byKey(const Key('tab_phrase_reader')), findsOneWidget);
+      expect(find.byKey(const Key('home_tools_strip')), findsNothing);
 
       // Switch to Saved tab -> shows saved empty state.
       await tester.tap(find.byKey(const Key('tab_saved')));

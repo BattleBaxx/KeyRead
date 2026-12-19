@@ -2,68 +2,112 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../settings/settings_screen.dart';
 import 'progress_provider.dart';
 
 /// Full-screen progress dashboard showing learning stats.
 class ProgressScreen extends ConsumerWidget {
-  const ProgressScreen({super.key});
+  const ProgressScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = context.palette;
     final statsAsync = ref.watch(progressStatsProvider);
 
+    final header = embedded
+        ? Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 448),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.pageMargin,
+                  vertical: AppSpacing.gutterMd,
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      'Progress',
+                      style: AppTypography.headlineSm.copyWith(
+                        color: palette.onSurface,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      key: const Key('progress_settings_button'),
+                      tooltip: 'Settings',
+                      icon: const Icon(Icons.settings),
+                      color: palette.onSurfaceVariant,
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SettingsScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.gutterSm,
+              vertical: AppSpacing.gutterXs,
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back),
+                  color: palette.onSurface,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+                Text(
+                  'Progress',
+                  style: AppTypography.headlineSm.copyWith(
+                    color: palette.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(
+          child: statsAsync.when(
+            loading: () => Center(
+              child: CircularProgressIndicator(
+                color: palette.cobalt,
+              ),
+            ),
+            error: (err, _) => Center(
+              child: Text(
+                'Could not load stats.',
+                style: AppTypography.bodyMd.copyWith(
+                  color: palette.onSurface,
+                ),
+              ),
+            ),
+            data: (stats) => _ProgressBody(stats: stats),
+          ),
+        ),
+      ],
+    );
+
+    if (embedded) {
+      return SafeArea(
+        bottom: false,
+        child: body,
+      );
+    }
+
     return Scaffold(
       backgroundColor: palette.surface,
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Header
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.gutterSm,
-                vertical: AppSpacing.gutterXs,
-              ),
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Back',
-                    icon: const Icon(Icons.arrow_back),
-                    color: palette.onSurface,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Text(
-                    'Progress',
-                    style: AppTypography.headlineSm.copyWith(
-                      color: palette.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Body
-            Expanded(
-              child: statsAsync.when(
-                loading: () => Center(
-                  child: CircularProgressIndicator(
-                    color: palette.cobalt,
-                  ),
-                ),
-                error: (err, _) => Center(
-                  child: Text(
-                    'Could not load stats.',
-                    style: AppTypography.bodyMd.copyWith(
-                      color: palette.onSurface,
-                    ),
-                  ),
-                ),
-                data: (stats) => _ProgressBody(stats: stats),
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: SafeArea(child: body),
     );
   }
 }

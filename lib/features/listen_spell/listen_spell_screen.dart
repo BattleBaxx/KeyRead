@@ -370,7 +370,7 @@ class _ListenSpellScreenState extends ConsumerState<ListenSpellScreen> {
                   variant: KeycapVariant.neutral,
                   height: 48,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.gutterMd,
+                    horizontal: AppSpacing.gutterSm,
                   ),
                   semanticLabel: '0.75x Slow',
                   onTap: () => unawaited(_speakWord(entry, slow: true)),
@@ -383,10 +383,14 @@ class _ListenSpellScreenState extends ConsumerState<ListenSpellScreen> {
                         size: 18,
                       ),
                       const SizedBox(width: AppSpacing.gutterXs),
-                      Text(
-                        '0.75x Slow',
-                        style: AppTypography.labelSm.copyWith(
-                          color: palette.onSurface,
+                      Flexible(
+                        child: Text(
+                          '0.75x Slow',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelSm.copyWith(
+                            color: palette.onSurface,
+                          ),
                         ),
                       ),
                     ],
@@ -400,7 +404,7 @@ class _ListenSpellScreenState extends ConsumerState<ListenSpellScreen> {
                   variant: KeycapVariant.neutral,
                   height: 48,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.gutterMd,
+                    horizontal: AppSpacing.gutterSm,
                   ),
                   semanticLabel: 'Hint',
                   onTap: _toggleHint,
@@ -413,10 +417,14 @@ class _ListenSpellScreenState extends ConsumerState<ListenSpellScreen> {
                         size: 18,
                       ),
                       const SizedBox(width: AppSpacing.gutterXs),
-                      Text(
-                        'Hint',
-                        style: AppTypography.labelSm.copyWith(
-                          color: palette.onSurface,
+                      Flexible(
+                        child: Text(
+                          'Hint',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.labelSm.copyWith(
+                            color: palette.onSurface,
+                          ),
                         ),
                       ),
                     ],

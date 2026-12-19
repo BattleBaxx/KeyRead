@@ -30,7 +30,9 @@ abstract final class AdConfig {
 /// loaded, stays hidden if loading fails (e.g. offline), and automatically
 /// retries with backoff and when the app resumes.
 class AdBanner extends StatefulWidget {
-  const AdBanner({super.key});
+  const AdBanner({super.key, this.safeArea = true});
+
+  final bool safeArea;
 
   @override
   State<AdBanner> createState() => _AdBannerState();
@@ -158,16 +160,18 @@ class _AdBannerState extends State<AdBanner> with WidgetsBindingObserver {
     final ad = _bannerAd;
     final size = _adSize ?? ad?.size;
     if (ad == null || size == null || !_loaded) return const SizedBox.shrink();
+    final adContent = Center(
+      heightFactor: 1,
+      child: SizedBox(
+        width: size.width.toDouble(),
+        height: size.height.toDouble(),
+        child: AdWidget(ad: ad),
+      ),
+    );
+    if (!widget.safeArea) return adContent;
     return SafeArea(
       top: false,
-      child: Center(
-        heightFactor: 1,
-        child: SizedBox(
-          width: size.width.toDouble(),
-          height: size.height.toDouble(),
-          child: AdWidget(ad: ad),
-        ),
-      ),
+      child: adContent,
     );
   }
 }

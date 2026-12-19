@@ -13,9 +13,9 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/theme_mode_provider.dart';
 import 'data/database/user_database.dart';
 import 'data/repositories/words_repository.dart';
-import 'features/bookmarks/bookmarks_screen.dart';
 import 'features/onboarding/onboarding_provider.dart';
 import 'features/onboarding/onboarding_screen.dart';
+import 'features/shell/app_shell.dart';
 import 'features/word_breakdown/word_breakdown_screen.dart';
 
 Future<void> main() async {
@@ -170,9 +170,9 @@ class _OnboardingGate extends ConsumerWidget {
     final onboardingAsync = ref.watch(onboardingCompletedProvider);
     return onboardingAsync.when(
       loading: () => const _InitializationLoadingScreen(),
-      error: (_, _) => const BookmarksScreen(),
+      error: (_, _) => const AppShell(),
       data: (completed) =>
-          completed ? const BookmarksScreen() : const OnboardingScreen(),
+          completed ? const AppShell() : const OnboardingScreen(),
     );
   }
 }

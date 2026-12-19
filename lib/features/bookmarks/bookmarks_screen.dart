@@ -5,12 +5,7 @@ import '../../core/ads/ad_banner.dart';
 import '../../core/audio/piper_tts_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widget/home_widget_service.dart';
-import '../listen_spell/listen_spell_screen.dart';
-import '../patterns/patterns_screen.dart';
-import '../phrase_reader/phrase_reader_screen.dart';
-import '../practice/practice_screen.dart';
 import '../progress/progress_screen.dart';
-import '../tricky_pairs/tricky_pairs_screen.dart';
 import '../word_breakdown/widgets/instant_search_bar.dart';
 import '../word_breakdown/word_breakdown_screen.dart';
 import '../../data/database/user_database.dart';
@@ -24,17 +19,23 @@ import 'widgets/wotd_card.dart';
 /// Features:
 /// - Minimal Top Header with 3D `K` cobalt keycap badge + `KeyRead` title.
 /// - Prominent Instant Search Bar with prefix autocomplete.
+/// - Word of the Day card synced with the Android home screen widget.
 /// - Tappable Word List with `Recent | Saved` segmented pill toggle showing
 ///   saved bookmarks and recent lookup history from `UserDatabase`.
+///
+/// When [embedded] is `true`, renders inside [AppShell] without a nested
+/// [Scaffold], duplicate [AdBanner], or redundant Progress header button.
 class BookmarksScreen extends ConsumerStatefulWidget {
   const BookmarksScreen({
     super.key,
     this.initialFilter = WordListFilter.recent,
     this.onWordSelected,
+    this.embedded = false,
   });
 
   final WordListFilter initialFilter;
   final ValueChanged<String>? onWordSelected;
+  final bool embedded;
 
   @override
   ConsumerState<BookmarksScreen> createState() => _BookmarksScreenState();
@@ -100,82 +101,85 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
     final palette = context.palette;
     final summariesAsync = ref.watch(wordSummariesProvider(_filter));
 
-    return Scaffold(
-      backgroundColor: palette.surface,
-      bottomNavigationBar: const AdBanner(),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 448),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.pageMargin,
-                vertical: AppSpacing.gutterXl,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Minimal Top Header
-                  _buildHeader(palette),
-                  const SizedBox(height: AppSpacing.section),
+    final bodyContent = Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 448),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.pageMargin,
+            vertical: AppSpacing.gutterXl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Minimal Top Header
+              _buildHeader(palette),
+              const SizedBox(height: AppSpacing.section),
 
-                  // Prominent Search Bar
-                  InstantSearchBar(onWordSelected: _openWord),
-                  const SizedBox(height: AppSpacing.section),
+              // Prominent Search Bar
+              InstantSearchBar(onWordSelected: _openWord),
+              const SizedBox(height: AppSpacing.section),
 
-                  // Word of the Day
-                  _buildWotdCard(),
+              // Word of the Day
+              _buildWotdCard(),
 
-                  // Quick-launch learning tools strip
-                  _buildToolsStrip(palette),
-                  const SizedBox(height: AppSpacing.gutterLg),
+              // Tappable Word List Header with Recent | Saved Toggle
+              _buildListHeader(palette),
+              const SizedBox(height: AppSpacing.gutterMd),
 
-                  // Tappable Word List Header with Recent | Saved Toggle
-                  _buildListHeader(palette),
-                  const SizedBox(height: AppSpacing.gutterMd),
-
-                  // Word List Cards
-                  Expanded(
-                    child: summariesAsync.when(
-                      loading: () => Center(
-                        child: CircularProgressIndicator(
-                          color: palette.cobalt,
-                        ),
-                      ),
-                      error: (err, _) => Center(
-                        child: Text(
-                          'Could not load words.',
-                          style: AppTypography.bodyMd.copyWith(
-                            color: palette.onSurface,
-                          ),
-                        ),
-                      ),
-                      data: (summaries) {
-                        if (summaries.isEmpty) {
-                          return _buildEmptyState(palette);
-                        }
-                        return ListView.separated(
-                          key: const Key('word_list_cards'),
-                          itemCount: summaries.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.gutterSm),
-                          itemBuilder: (context, index) {
-                            final item = summaries[index];
-                            return _WordSummaryCard(
-                              summary: item,
-                              onTap: () => _openWord(item.word),
-                            );
-                          },
-                        );
-                      },
+              // Word List Cards
+              Expanded(
+                child: summariesAsync.when(
+                  loading: () => Center(
+                    child: CircularProgressIndicator(
+                      color: palette.cobalt,
                     ),
                   ),
-                ],
+                  error: (err, _) => Center(
+                    child: Text(
+                      'Could not load words.',
+                      style: AppTypography.bodyMd.copyWith(
+                        color: palette.onSurface,
+                      ),
+                    ),
+                  ),
+                  data: (summaries) {
+                    if (summaries.isEmpty) {
+                      return _buildEmptyState(palette);
+                    }
+                    return ListView.separated(
+                      key: const Key('word_list_cards'),
+                      itemCount: summaries.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.gutterSm),
+                      itemBuilder: (context, index) {
+                        final item = summaries[index];
+                        return _WordSummaryCard(
+                          summary: item,
+                          onTap: () => _openWord(item.word),
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
+    );
+
+    if (widget.embedded) {
+      return SafeArea(
+        bottom: false,
+        child: bodyContent,
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: palette.surface,
+      bottomNavigationBar: const AdBanner(),
+      body: SafeArea(child: bodyContent),
     );
   }
 
@@ -266,17 +270,18 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             data: (streak) => StreakBadge(streak: streak),
           ),
           const SizedBox(width: AppSpacing.gutterXs),
-          IconButton(
-            key: const Key('progress_button'),
-            tooltip: 'Progress',
-            icon: const Icon(Icons.bar_chart),
-            color: palette.onSurfaceVariant,
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const ProgressScreen(),
+          if (!widget.embedded)
+            IconButton(
+              key: const Key('progress_button'),
+              tooltip: 'Progress',
+              icon: const Icon(Icons.bar_chart),
+              color: palette.onSurfaceVariant,
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ProgressScreen(),
+                ),
               ),
             ),
-          ),
           IconButton(
             key: const Key('settings_button'),
             tooltip: 'Settings',
@@ -287,44 +292,6 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
                 builder: (_) => const SettingsScreen(),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToolsStrip(AppPalette palette) {
-    return SingleChildScrollView(
-      key: const Key('home_tools_strip'),
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          _buildPracticePill(palette),
-          const SizedBox(width: AppSpacing.gutterSm),
-          _buildToolPill(
-            key: const Key('tab_listen_spell'),
-            palette: palette,
-            label: 'Listen & Spell',
-            semanticLabel: 'Start Listen and Spell quiz',
-            onTap: _openListenSpell,
-          ),
-          const SizedBox(width: AppSpacing.gutterSm),
-          _buildPatternsPill(palette),
-          const SizedBox(width: AppSpacing.gutterSm),
-          _buildToolPill(
-            key: const Key('tab_tricky_pairs'),
-            palette: palette,
-            label: 'Tricky Pairs',
-            semanticLabel: 'Browse tricky word pairs',
-            onTap: _openTrickyPairs,
-          ),
-          const SizedBox(width: AppSpacing.gutterSm),
-          _buildToolPill(
-            key: const Key('tab_phrase_reader'),
-            palette: palette,
-            label: 'Read Phrase',
-            semanticLabel: 'Open Phrase Reader',
-            onTap: _openPhraseReader,
           ),
         ],
       ),
@@ -416,125 +383,6 @@ class _BookmarksScreenState extends ConsumerState<BookmarksScreen>
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildPracticePill(AppPalette palette) {
-    return Semantics(
-      button: true,
-      label: 'Start practice',
-      excludeSemantics: true,
-      child: GestureDetector(
-        key: const Key('tab_practice'),
-        behavior: HitTestBehavior.opaque,
-        onTap: _openPractice,
-        child: AnimatedContainer(
-          duration: AppSpacing.keycapPressDuration,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.gutterMd,
-            vertical: AppSpacing.gutterXs,
-          ),
-          decoration: BoxDecoration(
-            color: palette.cobalt,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-          ),
-          child: Text(
-            '▶ Practice',
-            style: AppTypography.labelSm.copyWith(
-              color: palette.onPrimary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPatternsPill(AppPalette palette) {
-    return _buildToolPill(
-      key: const Key('tab_patterns'),
-      palette: palette,
-      label: 'Patterns',
-      semanticLabel: 'Browse phonics patterns',
-      onTap: _openPatterns,
-    );
-  }
-
-  Widget _buildToolPill({
-    required Key key,
-    required AppPalette palette,
-    required String label,
-    required String semanticLabel,
-    required VoidCallback onTap,
-  }) {
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      excludeSemantics: true,
-      child: GestureDetector(
-        key: key,
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.gutterMd,
-            vertical: AppSpacing.gutterXs,
-          ),
-          decoration: BoxDecoration(
-            color: palette.surfaceContainerLowest,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-            border: Border.all(
-              color: palette.cobalt,
-              width: 1.5,
-            ),
-          ),
-          child: Text(
-            label,
-            style: AppTypography.labelSm.copyWith(
-              color: palette.cobalt,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _openPatterns() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const PatternsScreen(),
-      ),
-    );
-  }
-
-  void _openListenSpell() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const ListenSpellScreen(),
-      ),
-    );
-  }
-
-  void _openTrickyPairs() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const TrickyPairsScreen(),
-      ),
-    );
-  }
-
-  void _openPhraseReader() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const PhraseReaderScreen(),
-      ),
-    );
-  }
-
-  void _openPractice() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const PracticeScreen(),
       ),
     );
   }
