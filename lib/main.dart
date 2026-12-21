@@ -40,7 +40,11 @@ Future<void> main() async {
   // Initialise the notification channel once using the same service instance
   // that reminderServiceProvider will expose to the rest of the app.
   final reminderService = ReminderService();
-  await reminderService.init();
+  try {
+    await reminderService.init();
+  } catch (_) {
+    // Don't let a notification init failure prevent the app from opening.
+  }
 
   runApp(
     ProviderScope(
